@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#131414">
+<title>VisualScore — Live visuals studio</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="./"><span class="logo"><i></i><i></i><i></i><i></i></span><span>Visual<span class="brand-light">Score</span></span><span class="version">0.1</span></a>
+  <div class="project-title"><span class="project-dot"></span><input id="projectName" aria-label="Project name" value="Afterimage" maxlength="60"></div>
+  <div class="top-actions"><button id="save" class="button secondary" title="Export project JSON">↓ &nbsp; Save project</button><button id="open" class="button secondary">Open project</button><button id="stage" class="button primary"><span>↗</span> Stage output</button></div>
+</header>
+<main class="workspace">
+  <div class="worktop">
+    <aside class="library panel">
+      <div class="panel-head"><span>Project</span><span class="tiny">SESSION</span></div>
+      <div class="source-block">
+        <label class="field-caption">AUDIO SOURCE</label>
+        <div class="source-card"><span class="audio-icon">♫</span><div class="source-info"><strong id="audioName">Demo sequence</strong><span id="audioMeta">Synthetic rehearsal · 120 BPM</span></div></div>
+        <button id="upload" class="button dashed">＋ Import audio</button>
+        <button id="mic" class="button secondary full"><span class="dot red"></span> Enable live input</button>
+        <p class="hint" id="sourceHint">Audio stays on this device.</p>
+      </div>
+      <div class="panel-head subsection"><span>Scenes</span><button id="addScene" class="icon-button" title="Split scene at playhead" aria-label="Add scene">＋</button></div>
+      <div id="sceneList" class="scene-list"></div>
+      <div class="sidebar-foot"><span class="dot online"></span><span>Local rendering</span><span class="right tiny">NO GPU AI</span></div>
+    </aside>
+    <section class="center panel">
+      <div class="panel-head center-head"><div class="segmented"><button id="studioMode" class="seg-active">Studio</button><button id="liveMode">Live</button></div><div class="preview-state"><span class="dot online"></span><span id="previewStatus">Preview</span><span class="tiny" id="fps">-- FPS</span></div></div>
+      <div class="preview-area" id="previewContainer">
+        <canvas id="preview" aria-label="Audio reactive stage visual">Audio reactive visuals</canvas>
+        <div class="preview-overlay"><div><span class="tiny overlay-caption">CURRENT SCENE</span><span id="currentScene">INTRO</span></div><button id="fullscreen" class="icon-button glass" title="Fullscreen preview" aria-label="Fullscreen preview">⛶</button></div>
+        <div class="preview-bottom"><span class="tiny">16:9 OUTPUT</span><span class="tiny" id="engineTag">PROCEDURAL ENGINE</span></div>
+      </div>
+      <div class="transport">
+        <div class="transport-buttons"><button id="previous" class="icon-button" title="Previous scene" aria-label="Previous scene">|◀</button><button id="play" class="play-button" title="Play / pause" aria-label="Play">▶</button><button id="next" class="icon-button" title="Next scene" aria-label="Next scene">▶|</button><button id="restart" class="icon-button" title="Restart" aria-label="Restart">↶</button></div>
+        <div class="time-readout"><strong id="currentTime">00:00.0</strong><span>/</span><span id="duration">00:32.0</span></div>
+        <div class="meter-wrap"><span class="tiny">INPUT</span><div class="meter" id="meter"></div><span id="levelDb" class="tiny">−∞ dB</span></div>
+      </div>
+    </section>
+    <aside class="inspector panel">
+      <div class="panel-head"><span>Inspector</span><span id="sceneNumber" class="tiny">01</span></div>
+      <div class="inspector-inner">
+        <div class="section-label">SELECTED SCENE</div>
+        <input id="sceneName" class="scene-title-input" aria-label="Scene name" maxlength="40">
+        <div class="range-fields"><label>Start (s)<input id="start" type="number" min="0" step="0.1"></label><label>End (s)<input id="end" type="number" min="0" step="0.1"></label></div>
+        <div class="line"></div>
+        <label class="field-caption" for="sceneStyle">VISUAL STYLE</label>
+        <div id="styleGrid" class="style-grid">
+          <button class="style-option" data-style="nebula"><span class="style-thumb nebula"></span><span>Nebula</span></button>
+          <button class="style-option" data-style="ribbons"><span class="style-thumb ribbons"></span><span>Ribbons</span></button>
+          <button class="style-option" data-style="orbit"><span class="style-thumb orbit"></span><span>Orbit</span></button>
+          <button class="style-option" data-style="terrain"><span class="style-thumb terrain"></span><span>Terrain</span></button>
+        </div>
+        <div class="color-row"><label for="primaryColor">Primary</label><input type="color" id="primaryColor"><label for="accentColor">Accent</label><input type="color" id="accentColor"></div>
+        <label class="field-caption" for="motif">VISUAL MOTIF</label>
+        <input id="motif" type="text" placeholder="e.g. floating lights" maxlength="60">
+        <label class="field-caption" for="prompt">AI PROMPT <span class="muted">· saved for future backend</span></label>
+        <textarea id="prompt" rows="2" placeholder="Describe your scene"></textarea>
+        <div class="asset-row"><button id="addAsset" class="button secondary full">＋ Image / video layer</button><button id="clearAsset" class="icon-button" aria-label="Remove asset" title="Remove asset">×</button></div>
+        <div id="assetName" class="hint"></div>
+        <div class="line"></div>
+        <div class="section-label">LIVE REACTIVITY</div>
+        <label class="slider-field">Motion <output id="motionValue"></output><input id="motion" type="range" min="0" max="2" step="0.05"></label>
+        <label class="slider-field">Audio influence <output id="reactValue"></output><input id="reactivity" type="range" min="0" max="2" step="0.05"></label>
+        <label class="slider-field">Variation <output id="variationValue"></output><input id="variation" type="range" min="0" max="1" step="0.05"></label>
+        <div class="section-label sublabel">BAND MAPPING</div>
+        <div id="mappingRows"></div>
+        <div class="hint">Frequency bands, not isolated instruments.</div>
+        <button id="deleteScene" class="button danger full">Merge scene with neighbor</button>
+      </div>
+    </aside>
+  </div>
+  <section class="timeline panel">
+    <div class="panel-head timeline-head"><div><span>Visual Score</span><span class="tiny"> &nbsp; TIMELINE</span></div><div class="timeline-actions"><button id="autoScenes" class="button secondary">◈ Suggest sections</button><button id="split" class="button secondary">✂ Split at playhead</button><span class="divider-small"></span><button id="zoomOut" class="icon-button" aria-label="Zoom out">−</button><span id="zoomLabel" class="tiny">100%</span><button id="zoomIn" class="icon-button" aria-label="Zoom in">＋</button></div></div>
+    <div class="timeline-body">
+      <div class="track-labels"><div class="ruler-label">TIME</div><div class="wave-label"><span>♫</span> Audio</div><div class="scene-label"><span>◆</span> Scene</div><div class="pattern-label"><span>◎</span> Reactivity</div><div class="pattern-label"><span>✦</span> Motif</div></div>
+      <div id="timelineScroll" class="timeline-scroll"><div id="timelineCanvas" class="timeline-canvas">
+        <div id="ruler" class="ruler"></div>
+        <canvas id="waveform" class="waveform"></canvas>
+        <div id="sceneTrack" class="scene-track"></div>
+        <div id="reactionTrack" class="pattern-track"></div>
+        <div id="motifTrack" class="pattern-track"></div>
+        <div id="playhead" class="playhead"><i></i></div>
+      </div></div>
+    </div>
+    <div class="timeline-foot"><span><span class="dot online"></span> <span id="timelineStatus">Demo loaded</span></span><span id="sceneCount">4 scenes</span><span class="spacer"></span><span>SPACE Play / pause</span><span>← → Jump scenes</span></div>
+  </section>
+</main>
+<div id="toast" role="status" class="toast" hidden></div>
+<input type="file" id="audioInput" accept="audio/*,.wav,.mp3,.m4a,.flac" hidden>
+<input type="file" id="projectInput" accept=".json,application/json" hidden>
+<input type="file" id="assetInput" accept="image/*,video/*" hidden>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
