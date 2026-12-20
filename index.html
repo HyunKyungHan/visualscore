@@ -9,7 +9,7 @@
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="./"><span class="logo"><i></i><i></i><i></i><i></i></span><span>Visual<span class="brand-light">Score</span></span><span class="version">0.1</span></a>
+  <a class="brand" href="./"><span class="logo"><i></i><i></i><i></i><i></i></span><span>Visual<span class="brand-light">Score</span></span><span class="version">0.2</span></a>
   <div class="project-title"><span class="project-dot"></span><input id="projectName" aria-label="Project name" value="Afterimage" maxlength="60"></div>
   <div class="top-actions"><button id="save" class="button secondary" title="Export project JSON">↓ &nbsp; Save project</button><button id="open" class="button secondary">Open project</button><button id="stage" class="button primary"><span>↗</span> Stage output</button></div>
 </header>
@@ -22,11 +22,11 @@
         <div class="source-card"><span class="audio-icon">♫</span><div class="source-info"><strong id="audioName">Demo sequence</strong><span id="audioMeta">Synthetic rehearsal · 120 BPM</span></div></div>
         <button id="upload" class="button dashed">＋ Import audio</button>
         <button id="mic" class="button secondary full"><span class="dot red"></span> Enable live input</button>
-        <p class="hint" id="sourceHint">Audio stays on this device.</p>
+        <p class="hint" id="sourceHint">Audio stays local unless you generate AI video.</p>
       </div>
       <div class="panel-head subsection"><span>Scenes</span><button id="addScene" class="icon-button" title="Split scene at playhead" aria-label="Add scene">＋</button></div>
       <div id="sceneList" class="scene-list"></div>
-      <div class="sidebar-foot"><span class="dot online"></span><span>Local rendering</span><span class="right tiny">NO GPU AI</span></div>
+      <div class="sidebar-foot"><span class="dot online"></span><span>Local rendering</span><span class="right tiny" id="aiBadge">AI OPTIONAL</span></div>
     </aside>
     <section class="center panel">
       <div class="panel-head center-head"><div class="segmented"><button id="studioMode" class="seg-active">Studio</button><button id="liveMode">Live</button></div><div class="preview-state"><span class="dot online"></span><span id="previewStatus">Preview</span><span class="tiny" id="fps">-- FPS</span></div></div>
@@ -35,6 +35,7 @@
         <div class="preview-overlay"><div><span class="tiny overlay-caption">CURRENT SCENE</span><span id="currentScene">INTRO</span></div><button id="fullscreen" class="icon-button glass" title="Fullscreen preview" aria-label="Fullscreen preview">⛶</button></div>
         <div class="preview-bottom"><span class="tiny">16:9 OUTPUT</span><span class="tiny" id="engineTag">PROCEDURAL ENGINE</span></div>
       </div>
+      <div class="display-bar"><label class="led-toggle"><input type="checkbox" id="ledToggle" checked><span>LED matrix</span></label><label class="display-slider">Pitch <input id="ledPitch" type="range" min="3" max="20" step="1" value="8"><output id="ledPitchValue">8</output></label><label class="display-slider">Grid <input id="ledStrength" type="range" min="0" max="0.85" step="0.05" value="0.48"><output id="ledStrengthValue">48%</output></label></div>
       <div class="transport">
         <div class="transport-buttons"><button id="previous" class="icon-button" title="Previous scene" aria-label="Previous scene">|◀</button><button id="play" class="play-button" title="Play / pause" aria-label="Play">▶</button><button id="next" class="icon-button" title="Next scene" aria-label="Next scene">▶|</button><button id="restart" class="icon-button" title="Restart" aria-label="Restart">↶</button></div>
         <div class="time-readout"><strong id="currentTime">00:00.0</strong><span>/</span><span id="duration">00:32.0</span></div>
@@ -48,18 +49,16 @@
         <input id="sceneName" class="scene-title-input" aria-label="Scene name" maxlength="40">
         <div class="range-fields"><label>Start (s)<input id="start" type="number" min="0" step="0.1"></label><label>End (s)<input id="end" type="number" min="0" step="0.1"></label></div>
         <div class="line"></div>
-        <label class="field-caption" for="sceneStyle">VISUAL STYLE</label>
-        <div id="styleGrid" class="style-grid">
-          <button class="style-option" data-style="nebula"><span class="style-thumb nebula"></span><span>Nebula</span></button>
-          <button class="style-option" data-style="ribbons"><span class="style-thumb ribbons"></span><span>Ribbons</span></button>
-          <button class="style-option" data-style="orbit"><span class="style-thumb orbit"></span><span>Orbit</span></button>
-          <button class="style-option" data-style="terrain"><span class="style-thumb terrain"></span><span>Terrain</span></button>
-        </div>
+        <div class="style-heading"><label class="field-caption" for="styleGrid">VISUAL STYLE</label><span class="style-count">12 presets</span></div>
+        <div id="styleGrid" class="style-grid"></div>
         <div class="color-row"><label for="primaryColor">Primary</label><input type="color" id="primaryColor"><label for="accentColor">Accent</label><input type="color" id="accentColor"></div>
         <label class="field-caption" for="motif">VISUAL MOTIF</label>
         <input id="motif" type="text" placeholder="e.g. floating lights" maxlength="60">
-        <label class="field-caption" for="prompt">AI PROMPT <span class="muted">· saved for future backend</span></label>
+        <label class="field-caption" for="prompt">AI VIDEO PROMPT</label>
         <textarea id="prompt" rows="2" placeholder="Describe your scene"></textarea>
+        <div class="ai-card"><div class="ai-header"><span class="ai-star">✦</span><div><strong>Audio-to-video</strong><small>LTX-2.3 · fal.ai</small></div><span id="aiStatus" class="ai-status">Not connected</span></div>
+          <details id="aiSettings"><summary>Connect generation backend</summary><label class="hint" for="aiUrl">Backend URL</label><input id="aiUrl" type="url" placeholder="http://127.0.0.1:8787"><label class="hint" for="aiToken">Access token (if required)</label><input id="aiToken" type="password" autocomplete="off" placeholder="Optional backend token"><button id="aiTest" class="button secondary full">Test connection</button><p class="hint">Start the optional proxy with your own FAL_KEY. The key stays on the server. <a href="https://github.com/HyunKyungHan/visualscore#ai-video-generation" target="_blank" rel="noopener">Setup guide ↗</a></p></details>
+          <button id="aiGenerate" class="button ai-button full">✦ Generate scene video</button><div id="aiHint" class="hint" aria-live="polite">Uses 2–8 seconds of selected scene audio. Generation may incur provider charges.</div><button id="downloadAsset" class="button secondary full" hidden>↓ Download generated video</button></div>
         <div class="asset-row"><button id="addAsset" class="button secondary full">＋ Image / video layer</button><button id="clearAsset" class="icon-button" aria-label="Remove asset" title="Remove asset">×</button></div>
         <div id="assetName" class="hint"></div>
         <div class="line"></div>

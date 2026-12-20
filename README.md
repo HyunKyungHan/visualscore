@@ -1,6 +1,6 @@
 # VisualScore
 
-A browser-based visual score for live music. Build a section-based stage design before a show, then perform it using a live audio input. No cloud account or diffusion GPU is required for the initial release.
+A browser-based visual score for live music. Build a section-based stage design before a show, then perform it using a live audio input. The procedural editor works without a GPU or cloud account. Optional LTX-2.3 audio-to-video generation uses a separately configured backend.
 
 ## Run
 
@@ -14,29 +14,59 @@ Open http://localhost:8000 in a modern desktop browser. This is a dependency-fre
 
 1. Import a WAV or MP3 (other formats depend on browser decoding support). The waveform and a rough tempo estimate appear. The demo starts with four example scenes.
 2. Click the ruler/waveform to move the playhead. Split at the playhead, drag the right edge of a scene, or change its start/end values. Suggest sections uses local energy change points; it does not understand musical structure such as verse/chorus. Rename scenes as needed.
-3. Choose a procedural visual style, palette, motif, motion, variation and frequency-band mappings. Recurring motif names preserve the procedural particle pattern across scenes. Attach a local image or muted looping video layer.
+3. Choose one of twelve procedural visual styles (with rendered thumbnails), palette, motif, motion, variation and frequency-band mappings. Recurring motif names preserve the procedural particle pattern across scenes. Attach a local image or muted looping video layer.
 4. Play the reference track or enable the microphone for Live mode. Low/mid/high frequency bands control scale, motion, brightness and particle density. This is **frequency-band mapping, not instrument source separation**.
-5. Click Stage output, move the new window onto the stage display, and click Fullscreen. The output window shares scene and audio-feature data through BroadcastChannel; no audio is sent to speakers from the microphone. A dropped connection holds the last scene. The main preview can also be made fullscreen.
-6. Save project exports the score as JSON. Audio/media are never uploaded; re-import the original audio and attach media after reopening the project. The project file contains settings and media filenames, not media bytes.
+5. Tune the LED matrix pitch and strength beneath the preview. Click Stage output, move the new window onto the stage display, and click Fullscreen. The output window shares scene and audio-feature data through BroadcastChannel; no audio is sent to speakers from the microphone. A dropped connection holds the last scene. The main preview can also be made fullscreen.
+6. Save project exports the score as JSON. Audio/media stay local unless you explicitly request AI generation; re-import the original audio and attach media after reopening the project. The project file contains settings and media filenames, not media bytes.
 
-## GitHub Pages
+## GitHub Pages deployment
 
-This static application can be served directly from the repository root. In GitHub, choose **Settings → Pages → Deploy from a branch → main / (root)**. No build step is required.
+Create a new **public repository** (suggested name: `visualscore`). Push this directory as the repository root. Enable **Settings → Pages → Build and deployment → Deploy from a branch → main / (root)**. GitHub Pages serves the static editor when main is pushed.
 
-Live app: https://hyunkyunghan.github.io/visualscore/
+```bash
+git init -b main
+git add .
+git commit -m "Initial VisualScore MVP"
+gh auth login
+gh repo create visualscore --public --source=. --remote=origin --push
+```
+
+If using an existing repository, verify its contents and remote first. Do not overwrite a personal homepage repository. Expected URL for this owner's new repository: `https://hyunkyunghan.github.io/visualscore/` (actual availability depends on successful Pages deployment).
 
 ## Design and roadmap
 
 - `core.js`: score schema, timelines, serialization and deterministic scene edits.
 - `audio.js`: Web Audio analysis, playback, synthetic demo and microphone capture.
-- `visuals.js`: four procedural Canvas 2D animation styles, motif seed and audio feature mapping.
+- `visuals.js`: twelve procedural Canvas 2D animation styles and adjustable LED grid, motif seed and audio feature mapping.
 - `app.js`: studio interface and stage window synchronization.
-- `generation.js`: optional future HTTP generator adapter; not connected in this version.
+- `generation.js`: A2V browser adapter and bounded WAV encoder.
 - `stage.html`: presentation-only output.
 
-Phase 2: a separately hosted NVIDIA GPU backend for LTX or other native A2V, plus real-time diffusion adapters. The interface in `generation.js` accepts multipart fields `prompt`, `audio`, and optionally `reference`; the proposed endpoint returns a video MIME type. Backend must enforce authentication, file size limits, consent and CORS policy; do not expose server credentials in the static frontend. GitHub Pages cannot host Python/PyTorch services. Phase 3: real instrument stems, online score following, learned motif memory and constrained visual improvisation.
+- `server.mjs`: optional Node 20+ fal.ai proxy, queue submission, polling and video download.
 
-This MVP uses procedural rendering, not neural video generation. Scene tracking in Live mode is manual. Browser audio capture needs HTTPS or localhost, and permissions. Timing and performance should be tested on the actual show hardware. Avoid rapid strobing on stage; this renderer uses smooth reactive effects and no intentional flashes. Always rehearse.
+Next: self-hosted diffusion adapters, real instrument stems, online score following, learned motif memory and constrained visual improvisation.
+
+## AI video generation
+
+The optional backend calls the real [LTX-2.3 audio-to-video endpoint](https://fal.ai/models/fal-ai/ltx-2.3/audio-to-video/api). It uses the first 2–8 seconds of the selected scene, its text prompt (or the selected preset's default), and a 16:9 ratio. It attaches the returned video as a muted looping background layer with live procedural overlays and audio-dependent scaling. Download the result separately before closing or reopening the score. This is **pre-generation, not real-time neural rendering**; live effects work without the backend.
+
+1. Install Node.js 20+ and obtain a [fal.ai API key](https://fal.ai/dashboard/keys). The inference is billed by fal.ai; no local NVIDIA GPU is necessary for this cloud provider.
+2. In a terminal in the repository folder, enter your key without storing it in the source:
+
+   ```bash
+   read -s -p "fal API key: " FAL_KEY; echo
+   export FAL_KEY
+   npm run ai
+   ```
+
+3. Open `http://127.0.0.1:8787/` (the local studio, rather than GitHub Pages). Import audio or use the included demo. Select a scene of at least two seconds. In Inspector → Audio-to-video, open backend settings, then click **Test connection**. Ready means the key is configured, not that billing or key validity has been verified.
+4. Enter a prompt or choose a preset, click **Generate scene video**, and review the confirmation before uploading audio. Wait for the result; it is applied to the selected scene. No live microphone recording is sent to the provider. Only generate from content you have the right to upload.
+
+For advanced remote use, run the backend behind HTTPS, set a strong `BACKEND_TOKEN`, `HOST=0.0.0.0` and `ALLOWED_ORIGIN` (default: `https://hyunkyunghan.github.io`). Enter the public HTTPS backend URL and token into the web app. The proxy accepts one generation at a time and validates audio size and duration. Implement durable rate limits, job accounting, access controls, TLS and monitoring before offering a public/shared generation service. GitHub Pages hosts only the editor, not the backend. Never commit a key or token. Failed/timed-out requests may still be billable. The backend API contract is GET /api/health and POST /api/generate (JSON with prompt and a bounded WAV data URI; returns MP4).
+
+The integration is covered by mocked provider tests; end-to-end paid inference requires a valid API key and credits.
+
+The default mode uses procedural rendering; AI video generation is optional and requires the backend. Scene tracking in Live mode is manual. Browser audio capture needs HTTPS or localhost, and permissions. Timing and performance should be tested on the actual show hardware. Avoid rapid strobing on stage; this renderer uses smooth reactive effects and no intentional flashes. Always rehearse.
 
 ## Tests
 

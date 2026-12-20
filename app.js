@@ -1,9 +1,49 @@
-import {demoProject,sceneAt,splitScene,mergeScene,setSceneRange,resizeBoundary,fitScenes,clamp,formatTime,sanitizeProject,serializeProject,suggestSections,newScene,TARGETS} from './core.js';
+import {demoProject,sceneAt,splitScene,mergeScene,setSceneRange,resizeBoundary,fitScenes,clamp,formatTime,sanitizeProject,serializeProject,suggestSections,newScene,TARGETS,STYLE_PRESETS,STYLES} from './core.js';
 import {AudioEngine} from './audio.js';
 import {VisualRenderer} from './visuals.js';
+import {HttpVideoGenerator,encodeAudioClip} from './generation.js';
 const $=id=>document.getElementById(id),audio=new AudioEngine(),renderer=new VisualRenderer($('preview'));
 let project=demoProject(),selected=project.scenes[0].id,mode='studio',position=0,hasAudio=false,zoom=1,stageWindow=null,drag=null,toastTimer=null,lastTick=performance.now(),frames=0,fpsTime=lastTick,stageChannel=null,previewEpoch=performance.now();
-let liveAnchor=0,liveRunning=false;
+let liveAnchor=0,liveRunning=false,aiBusy=false;
+$('aiUrl').value=location.hostname==='127.0.0.1'&&location.port==='8787'?location.origin:'http://127.0.0.1:8787';
+for(const style of STYLES){
+ const preset=STYLE_PRESETS[style],b=document.createElement('button'),c=document.createElement('canvas'),name=document.createElement('span');
+ b.type='button';b.className='style-option';b.dataset.style=style;b.title=preset.label;name.textContent=preset.label;c.setAttribute('aria-hidden','true');
+ b.append(c,name);$('styleGrid').append(b);
+ const r=new VisualRenderer(c);r.render({...newScene(0,8),style,primary:preset.primary,accent:preset.accent,motif:style},{low:.3,mid:.3,high:.25,rms:.3},3,{led:false},{width:200});
+}
+function refreshDisplay(){
+ const d=project.display;$('ledToggle').checked=d.led;$('ledPitch').value=d.pitch;$('ledStrength').value=d.strength;
+ $('ledPitchValue').textContent=d.pitch;$('ledStrengthValue').textContent=Math.round(d.strength*100)+'%';
+ $('ledPitch').disabled=$('ledStrength').disabled=!d.led;
+}
+for(const [id,key] of [['ledToggle','led'],['ledPitch','pitch'],['ledStrength','strength']])$(id).oninput=e=>{project.display[key]=key==='led'?e.target.checked:Number(e.target.value);refreshDisplay();setStatus('LED display updated');};
+function aiState(message,ready=false){$('aiStatus').textContent=message;$('aiStatus').classList.toggle('ready',ready);$('aiBadge').textContent=ready?'AI READY':'AI OPTIONAL';}
+function generator(){return new HttpVideoGenerator($('aiUrl').value,$('aiToken').value);}
+$('aiTest').onclick=async()=>{try{aiState('Connecting…');const health=await generator().health();aiState(health.ready?'Ready':'Key required',health.ready);$('aiHint').textContent=health.ready?'Backend ready. Generate a selected scene.':'Set FAL_KEY on the proxy and restart.';}catch(e){aiState('Not connected');$('aiHint').textContent=e.message;}};
+$('aiGenerate').onclick=async()=>{
+ if(aiBusy)return;
+ aiBusy=true;$('aiGenerate').disabled=true;
+ if(audio.mode==='mic'){toast('Switch to Studio and choose recorded audio.');aiBusy=false;$('aiGenerate').disabled=false;return;}
+ const scene=selectedScene(),owner=project;
+ if(scene.end-scene.start<2){toast('Choose a scene at least 2 seconds long.');aiBusy=false;$('aiGenerate').disabled=false;return;}
+ try{
+  const gen=generator(),health=await gen.health();
+  if(!health.ready){aiState('Key required');throw Error('Start the backend with FAL_KEY first.');}
+  aiState('Ready',true);
+  if(!confirm('Generate an AI video? The first 2–8 seconds of this scene and its prompt will go to your configured backend and fal.ai. Provider fees may apply.'))return;
+  aiBusy=true;$('aiGenerate').disabled=true;$('aiGenerate').textContent='Generating…';$('aiHint').textContent='Generating '+scene.name+' · this may take several minutes.';
+  if(!await ensureAudio()||!audio.buffer)throw Error('Import the original audio first.');
+  const clip=encodeAudioClip(audio.buffer,scene.start,scene.end),prompt=scene.prompt.trim()||STYLE_PRESETS[scene.style].prompt;
+  const result=await gen.generate({prompt,audio:clip});
+  if(project!==owner||!owner.scenes.some(s=>s.id===scene.id))throw Error('Generation finished, but the original scene was removed. No media was attached.');
+  const target=owner.scenes.find(s=>s.id===scene.id);const old=target.asset?.url;if(old&&!owner.scenes.some(s=>s.id!==target.id&&s.asset?.url===old))URL.revokeObjectURL(old);
+  target.asset={name:target.name.replace(/[^a-z0-9_-]/gi,'-')+'-ai.mp4',type:'video',url:URL.createObjectURL(result.blob),generated:true};
+  await selectScene(target.id,true);setStatus('AI video attached');$('aiHint').textContent='Generated video attached. Download it before closing the page.';toast('AI video generated and attached.');
+ }catch(e){$('aiHint').textContent=e.message;toast(e.message); }
+ finally{aiBusy=false;$('aiGenerate').disabled=false;$('aiGenerate').textContent='✦ Generate scene video';renderInspector();}
+};
+$('downloadAsset').onclick=()=>{const asset=selectedScene().asset;if(!asset?.generated||!asset.url)return;const a=document.createElement('a');a.href=asset.url;a.download=asset.name;a.click();};
 const dummyPeaks=Array.from({length:2000},(_,i)=>(.10+.25*Math.abs(Math.sin(i*.26))*Math.abs(Math.sin(i*.037)))*[.55,.8,1.2,.55][Math.min(3,Math.floor(i/500))]);
 const selectedScene=()=>project.scenes.find(s=>s.id===selected)||project.scenes[0];
 const current=()=>mode==='live'&&audio.mode==='mic'?selectedScene():sceneAt(project.scenes,position);
@@ -13,11 +53,11 @@ function sceneLabel(s){return s.name||'Scene';}
 function refresh(){
  $('projectName').value=project.name;$('duration').textContent=formatTime(project.duration);$('sceneCount').textContent=project.scenes.length+' scene'+(project.scenes.length===1?'':'s');$('audioName').textContent=project.audioName;
  $('audioMeta').textContent=audio.mode==='mic'?'Live microphone input':hasAudio?(audio.tempo?'Estimated '+audio.tempo+' BPM':'Audio loaded')+' · '+formatTime(project.duration):project.demo?'Synthetic rehearsal · 120 BPM':'Re-import audio to play';
- $('sourceHint').textContent=audio.mode==='mic'?'Microphone is not routed to speakers.':'Audio stays on this device.';
+ $('sourceHint').textContent=audio.mode==='mic'?'Microphone is not routed to speakers.':'Audio stays local unless you generate AI video.';
  $('mic').textContent=audio.mode==='mic'?'●  Disable live input':'●  Enable live input';$('mic').classList.toggle('live-on',audio.mode==='mic');
  $('studioMode').classList.toggle('seg-active',mode==='studio');$('liveMode').classList.toggle('seg-active',mode==='live');$('previewStatus').textContent=mode==='live'?'Live mode':'Preview';
  $('autoScenes').disabled=!hasAudio&&!project.demo;$('split').disabled=mode==='live';$('addScene').disabled=mode==='live';
- renderList();renderInspector();renderTimeline();updateTime();
+ renderList();renderInspector();renderTimeline();updateTime();refreshDisplay();
 }
 function renderList(){
  const list=$('sceneList');list.replaceChildren();
@@ -35,6 +75,7 @@ function renderInspector(){
  for(const b of document.querySelectorAll('.style-option'))b.classList.toggle('active',b.dataset.style===s.style);
  $('motionValue').textContent=s.motion.toFixed(2)+'×';$('reactValue').textContent=s.reactivity.toFixed(2)+'×';$('variationValue').textContent=Math.round(s.variation*100)+'%';
  $('assetName').textContent=s.asset?(s.asset.url?s.asset.name:s.asset.name+' · relink required'):'Optional background media';$('clearAsset').disabled=!s.asset;$('deleteScene').disabled=project.scenes.length<2;
+ $('downloadAsset').hidden=!s.asset?.generated||!s.asset.url;
  const rows=$('mappingRows');rows.replaceChildren();for(const [b,label] of [['low','Low'],['mid','Mid'],['high','High']]){const row=document.createElement('div');row.className='mapping';const l=document.createElement('label');l.textContent=label;l.htmlFor='map-'+b;const sel=document.createElement('select');sel.id='map-'+b;for(const target of TARGETS){const o=document.createElement('option');o.textContent=target;o.value=target;sel.append(o);}sel.value=s.mapping[b];sel.onchange=()=>{selectedScene().mapping[b]=sel.value;setStatus('Mapping edited');};row.append(l,sel);rows.append(row);}
 }
 function drawWave(){
@@ -80,12 +121,12 @@ function jump(step){const i=project.scenes.indexOf(mode==='live'&&audio.mode==='
 $('upload').onclick=()=>$('audioInput').click();$('audioInput').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const duration=await audio.loadFile(file);project.scenes=fitScenes(project.scenes,duration);project.audioName=file.name;project.demo=false;project.duration=duration;hasAudio=true;position=0;mode='studio';liveRunning=false;refresh();setStatus('Audio imported');toast('Audio loaded. Edit your scenes or suggest sections.');}catch(err){toast('Could not decode audio: '+err.message);}e.target.value='';};
 $('mic').onclick=toggleMic;$('play').onclick=togglePlay;$('previous').onclick=()=>jump(-1);$('next').onclick=()=>jump(1);$('restart').onclick=()=>seek(0);$('studioMode').onclick=()=>switchMode('studio');$('liveMode').onclick=()=>switchMode('live');
 $('projectName').oninput=e=>{project.name=e.target.value;setStatus('Project renamed');};$('split').onclick=split;$('addScene').onclick=split;
-$('autoScenes').onclick=()=>{if(project.scenes.some(s=>s.asset)) {toast('Remove media layers before suggesting new sections.');return;}if(!confirm('Replace the current scene layout with suggested sections?'))return;const boundaries=suggestSections(audio.peaks.length?audio.peaks:dummyPeaks,project.duration);const names=['Intro','Verse','Chorus','Bridge','Outro'];project.scenes=boundaries.slice(0,-1).map((t,i)=>({...newScene(t,boundaries[i+1],names[i]||'Section '+(i+1)),style:['nebula','ribbons','orbit','terrain'][i%4],primary:['#293d8d','#4d397b','#9d412b','#22635c'][i%4],accent:['#a7dcff','#d6a7e8','#ffcf88','#adf5d9'][i%4]}));selected=project.scenes[0].id;refresh();setStatus('Suggested sections (energy heuristic)');toast('Sections proposed from audio energy. Adjust boundaries manually.');};
+$('autoScenes').onclick=()=>{if(project.scenes.some(s=>s.asset)) {toast('Remove media layers before suggesting new sections.');return;}if(!confirm('Replace the current scene layout with suggested sections?'))return;const boundaries=suggestSections(audio.peaks.length?audio.peaks:dummyPeaks,project.duration);const names=['Intro','Verse','Chorus','Bridge','Outro'];project.scenes=boundaries.slice(0,-1).map((t,i)=>({...newScene(t,boundaries[i+1],names[i]||'Section '+(i+1)),style:STYLES[i%STYLES.length],primary:STYLE_PRESETS[STYLES[i%STYLES.length]].primary,accent:STYLE_PRESETS[STYLES[i%STYLES.length]].accent}));selected=project.scenes[0].id;refresh();setStatus('Suggested sections (energy heuristic)');toast('Sections proposed from audio energy. Adjust boundaries manually.');};
 $('deleteScene').onclick=()=>{const result=mergeScene(project.scenes,selected);if(result){project.scenes=result.scenes;selected=result.selected;refresh();setStatus('Scene merged');}};
 for(const [id,k] of [['sceneName','name'],['motif','motif'],['prompt','prompt']])$(id).oninput=e=>patchScene(k,e.target.value,k!=='prompt');
 for(const [id,k] of [['primaryColor','primary'],['accentColor','accent']])$(id).oninput=e=>patchScene(k,e.target.value);
 for(const [id,k,out] of [['motion','motion','motionValue'],['reactivity','reactivity','reactValue'],['variation','variation','variationValue']])$(id).oninput=e=>{const v=Number(e.target.value);patchScene(k,v,k==='reactivity');$(out).textContent=k==='variation'?Math.round(v*100)+'%':v.toFixed(2)+'×';};
-for(const b of document.querySelectorAll('.style-option'))b.onclick=()=>{patchScene('style',b.dataset.style);for(const el of document.querySelectorAll('.style-option'))el.classList.toggle('active',el===b);};
+for(const b of document.querySelectorAll('.style-option'))b.onclick=()=>{const s=selectedScene(),preset=STYLE_PRESETS[b.dataset.style];Object.assign(s,{style:b.dataset.style,primary:preset.primary,accent:preset.accent});renderList();renderInspector();renderTimeline();setStatus('Style and palette updated');};
 for(const id of ['start','end'])$(id).onchange=()=>{project.scenes=setSceneRange(project.scenes,selected,Number($('start').value),Number($('end').value));refresh();};
 $('timelineCanvas').addEventListener('pointerdown',e=>{if(e.target.closest('.timeline-block,.pattern-block')||drag)return;const r=$('timelineCanvas').getBoundingClientRect();seek((e.clientX-r.left)/r.width*project.duration);});
 window.addEventListener('pointermove',e=>{if(!drag)return;const r=$('timelineCanvas').getBoundingClientRect();project.scenes=resizeBoundary(project.scenes,drag.index,(e.clientX-r.left)/r.width*project.duration);renderTimeline();});
@@ -102,9 +143,9 @@ window.addEventListener('keydown',e=>{if(e.target.matches('input,textarea,select
 new ResizeObserver(()=>drawWave()).observe($('timelineScroll'));
 function tick(now){
  if(audio.mode==='mic'){if(liveRunning)position=clamp((now-liveAnchor)/1000,0,project.duration);}else if(hasAudio&&audio.playing)position=audio.position;else if(hasAudio&&audio.position>=project.duration-.01&&audio.offset>=project.duration-.01)position=project.duration;
- const f=audio.features(),s=current();renderer.render(s,f,(now-previewEpoch)/1000);
+ const f=audio.features(),s=current();renderer.render(s,f,(now-previewEpoch)/1000,project.display);$('engineTag').textContent=s.asset?.generated?'AI VIDEO + LIVE FX':s.asset?.url?'MEDIA + LIVE FX':'PROCEDURAL ENGINE';
  $('play').textContent=(audio.playing||liveRunning)?'Ⅱ':'▶';$('play').setAttribute('aria-label',(audio.playing||liveRunning)?'Pause':'Play');$('meter').style.setProperty('--meter',Math.min(100,f.rms*250)+'%');$('levelDb').textContent=f.rms>.00001?Math.round(20*Math.log10(f.rms))+' dB':'−∞ dB';updateTime();
- if(stageChannel&&stageWindow&&!stageWindow.closed&&now-lastTick>30){stageChannel.postMessage({type:'frame',scene:s,features:f,t:(now-previewEpoch)/1000});lastTick=now;}
+ if(stageChannel&&stageWindow&&!stageWindow.closed&&now-lastTick>30){stageChannel.postMessage({type:'frame',scene:s,features:f,display:project.display,t:(now-previewEpoch)/1000});lastTick=now;}
  frames++;if(now-fpsTime>1000){$('fps').textContent=Math.round(frames*1000/(now-fpsTime))+' FPS';frames=0;fpsTime=now;}
  requestAnimationFrame(tick);
 }

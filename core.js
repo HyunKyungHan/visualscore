@@ -1,12 +1,28 @@
 // Pure score operations shared by the editor and tests.
 export const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 export const uid=()=>globalThis.crypto?.randomUUID?.()??Math.random().toString(36).slice(2);
-export const STYLES=['nebula','ribbons','orbit','terrain'];
+export const STYLE_PRESETS={
+ nebula:{label:'Nebula',primary:'#4533da',accent:'#ff94e7',prompt:'Luminous violet cosmic dust, magenta and blue clouds, cinematic nebula'},
+ ribbons:{label:'Silk',primary:'#8438bb',accent:'#ffb9db',prompt:'Flowing gauzy silk ribbons, pastel pink and purple light'},
+ orbit:{label:'Solar rings',primary:'#e15c28',accent:'#ffd8a1',prompt:'Glowing golden solar rings, warm amber light, deep space'},
+ terrain:{label:'Horizon',primary:'#157d8c',accent:'#79fbd6',prompt:'Turquoise glowing wireframe landscape, distant dark horizon'},
+ aurora:{label:'Aurora',primary:'#136996',accent:'#92ffe1',prompt:'Flowing turquoise aurora curtains against a midnight sky'},
+ bloom:{label:'Bloom',primary:'#a32467',accent:'#ffcade',prompt:'Abstract luminous organic pink petals unfolding in darkness'},
+ liquid:{label:'Liquid',primary:'#173fc8',accent:'#9cecff',prompt:'Iridescent liquid metal, rippling electric blue and cyan'},
+ tunnel:{label:'Tunnel',primary:'#5e24b5',accent:'#ff91e9',prompt:'Neon purple geometric tunnel with a luminous vanishing point'},
+ prism:{label:'Prism',primary:'#c1448b',accent:'#ffdf8b',prompt:'Refracted golden light through faceted violet crystal'},
+ kaleido:{label:'Kaleidoscope',primary:'#186bba',accent:'#fa97e8',prompt:'Symmetrical fractal cyan and pink mandala, fine geometric filaments'},
+ waves:{label:'Tides',primary:'#146eaa',accent:'#ecfff6',prompt:'Ocean waves made of fine white and electric blue light'},
+ eclipse:{label:'Eclipse',primary:'#a84b20',accent:'#ffe1b4',prompt:'Dark solar eclipse with a luminous amber corona'}
+};
+export const STYLES=Object.keys(STYLE_PRESETS);
+export const DEFAULT_DISPLAY={led:true,pitch:8,strength:.48};
+export function sanitizeDisplay(raw){return {led:typeof raw?.led==='boolean'?raw.led:DEFAULT_DISPLAY.led,pitch:Number.isFinite(raw?.pitch)?clamp(Math.round(raw.pitch),3,20):DEFAULT_DISPLAY.pitch,strength:Number.isFinite(raw?.strength)?clamp(raw.strength,0,.85):DEFAULT_DISPLAY.strength};}
 export const TARGETS=['None','Motion','Brightness','Particles','Scale'];
-export const newScene=(start,end,name='Scene')=>({id:uid(),name,start,end,style:'nebula',primary:'#304ed0',accent:'#bce6f7',motif:'',prompt:'',motion:.8,reactivity:1.1,variation:.4,mapping:{low:'Scale',mid:'Motion',high:'Particles'},asset:null});
+export const newScene=(start,end,name='Scene')=>({id:uid(),name,start,end,style:'nebula',primary:STYLE_PRESETS.nebula.primary,accent:STYLE_PRESETS.nebula.accent,motif:'',prompt:'',motion:.8,reactivity:1.1,variation:.4,mapping:{low:'Scale',mid:'Motion',high:'Particles'},asset:null});
 export function demoProject(){
- const specs=[['Intro',0,8,'nebula','#293d8d','#a7dcff','First light','A distant blue galaxy slowly awakening',.55,.65,.2],['Verse',8,16,'ribbons','#4d397b','#d6a7e8','First light','Silken ribbons drifting in deep violet space',.75,.9,.3],['Chorus',16,24,'orbit','#9d412b','#ffcf88','Solar bloom','Radiant rings of warm light expanding into space',1.3,1.45,.65],['Outro',24,32,'terrain','#22635c','#adf5d9','First light','A serene emerald landscape of glowing lines',.5,.6,.2]];
- return {version:1,name:'Afterimage',duration:32,audioName:'Demo sequence',demo:true,scenes:specs.map(([name,start,end,style,primary,accent,motif,prompt,motion,reactivity,variation])=>({...newScene(start,end,name),style,primary,accent,motif,prompt,motion,reactivity,variation}))};
+ const specs=[['Intro',0,8,'aurora','#136996','#92ffe1','First light','Luminous turquoise aurora drifting across a midnight sky',.55,.65,.2],['Verse',8,16,'liquid','#173fc8','#9cecff','First light','Iridescent waves of liquid blue metal and cyan light',.75,.9,.3],['Chorus',16,24,'orbit','#e15c28','#ffd8a1','Solar bloom','Radiant rings of warm light expanding into space',1.3,1.45,.65],['Outro',24,32,'terrain','#157d8c','#79fbd6','First light','A serene emerald landscape of glowing lines',.5,.6,.2]];
+ return {version:1,name:'Afterimage',duration:32,audioName:'Demo sequence',demo:true,display:sanitizeDisplay(),scenes:specs.map(([name,start,end,style,primary,accent,motif,prompt,motion,reactivity,variation])=>({...newScene(start,end,name),style,primary,accent,motif,prompt,motion,reactivity,variation}))};
 }
 export function sceneAt(scenes,t){return scenes.find(s=>t>=s.start&&t<s.end)??scenes.at(-1);}
 export function splitScene(scenes,t){
@@ -44,7 +60,7 @@ export function sanitizeProject(raw){
   prev=item.end;return s;
  });
  if(Math.abs(prev-duration)>.015)throw Error('Score does not cover the full duration.');
- return {version:1,name:String(raw.name||'Untitled').slice(0,60),duration,demo:raw.demo===true,audioName:String(raw.audioName||'No audio').slice(0,180),scenes};
+ return {version:1,name:String(raw.name||'Untitled').slice(0,60),duration,display:sanitizeDisplay(raw.display),demo:raw.demo===true,audioName:String(raw.audioName||'No audio').slice(0,180),scenes};
 }
 export function serializeProject(p){return JSON.stringify({...p,scenes:p.scenes.map(s=>({...s,asset:s.asset?{name:s.asset.name,type:s.asset.type}:null}))},null,2);}
 export function suggestSections(peaks,duration,max=5){
