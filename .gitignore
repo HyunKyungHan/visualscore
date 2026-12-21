@@ -5,3 +5,6 @@ public/
 *.visualscore.json
 .env
 .env.*
+__pycache__/
+*.pyc
+.venv/

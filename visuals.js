@@ -1,4 +1,4 @@
-import {clamp,DEFAULT_DISPLAY} from './core.js';
+import {clamp,DEFAULT_DISPLAY,panelGridDimensions} from './core.js?v=040';
 const tau=Math.PI*2;
 const hex=(h,a=1)=>{const n=parseInt(h.slice(1),16);return 'rgba('+[(n>>16)&255,(n>>8)&255,n&255,clamp(a,0,1)].join(',')+')';};
 const hash=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,0)>>>0;
@@ -19,7 +19,18 @@ export class VisualRenderer{
    q.fillStyle='rgba(0,0,0,.28)';q.fillRect(pitch-1,gap,1,pitch-gap);q.fillRect(gap,pitch-1,pitch-gap,1);
    this.ledCache={key,pattern:g.createPattern(tile,'repeat')};
   }
-  g.save();g.globalAlpha=display.strength;g.fillStyle=this.ledCache.pattern;g.fillRect(0,0,w,h);g.restore();
+  // Fine LED pixels sit inside larger tiled cabinets. Module seams align with the output edges.
+  g.save();g.globalAlpha=display.strength*.20;g.fillStyle=this.ledCache.pattern;g.fillRect(0,0,w,h);
+  const {cols,rows}=panelGridDimensions(display.panelColumns),seam=Math.max(2,Math.round(w*.0035));
+  g.globalAlpha=display.strength;g.fillStyle='#000';
+  for(let i=1;i<cols;i++)g.fillRect(Math.round(i*w/cols-seam/2),0,seam,h);
+  for(let j=1;j<rows;j++)g.fillRect(0,Math.round(j*h/rows-seam/2),w,seam);
+  // Subtle raised edge to read as separate physical display modules.
+  g.globalAlpha=display.strength*.35;g.fillStyle='#a4b5c8';
+  for(let i=1;i<cols;i++)g.fillRect(Math.round(i*w/cols+seam/2),0,1,h);
+  for(let j=1;j<rows;j++)g.fillRect(0,Math.round(j*h/rows+seam/2),w,1);
+  g.globalAlpha=display.strength*.6;g.strokeStyle='#000';g.lineWidth=seam;g.strokeRect(0,0,w,h);
+  g.restore();
  }
  render(s,features,t,display=DEFAULT_DISPLAY,opts={}){
   if(!s)return;const c=this.canvas,g=this.ctx;
@@ -31,7 +42,7 @@ export class VisualRenderer{
   const motion=s.motion*(1+mod.Motion*.9),scale=1+mod.Scale*.24,brightness=clamp(.85+mod.Brightness*.3+f.rms*.4,.5,1.4),density=mod.Particles,variation=s.variation,clock=t*(.24+motion*.48),seed=hash(s.motif||s.id),rnd=random(seed),p=s.primary,a=s.accent;
   g.globalCompositeOperation='source-over';g.fillStyle='#060910';g.fillRect(0,0,w,h);
   glow(g,cx,cy,w*.68,p,.44);
-  this.setAsset(s.asset);
+  this.setAsset(s.useMedia===false?null:s.asset);
   const mediaReady=this.media&&(this.media.complete||this.media.readyState>=2);
   if(mediaReady){let mw=this.media.videoWidth||this.media.naturalWidth,mh=this.media.videoHeight||this.media.naturalHeight;if(mw&&mh){let k=Math.max(w/mw,h/mh);g.save();g.translate(cx,cy);g.scale(scale,scale);g.globalAlpha=.98;g.drawImage(this.media,-mw*k/2,-mh*k/2,mw*k,mh*k);g.restore();g.fillStyle=hex(p,.08+mod.Brightness*.08);g.fillRect(0,0,w,h);}}
   g.save();g.translate(cx,cy);g.scale(scale,scale);g.globalCompositeOperation='screen';g.lineCap='round';g.lineJoin='round';

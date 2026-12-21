@@ -1,0 +1,9 @@
+# Install in a dedicated environment with CUDA-enabled PyTorch already available.
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+pillow>=10,<13
+diffusers>=0.32,<1
+transformers>=4.46,<5
+accelerate>=1,<2
+peft>=0.14,<1
+safetensors>=0.4,<1

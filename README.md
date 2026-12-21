@@ -1,6 +1,6 @@
 # VisualScore
 
-A browser-based visual score for live music. Build a section-based stage design before a show, then perform it using a live audio input. The procedural editor works without a GPU or cloud account. Optional LTX-2.3 audio-to-video generation uses a separately configured backend.
+A browser-based visual score for live music. Build a section-based stage design before a show, then perform it using a live audio input. The procedural editor works without a GPU or cloud account. Optional LTX-2.3 audio-to-video pre-generation and private GPU live rendering have separate backends.
 
 ## Run
 
@@ -13,10 +13,10 @@ Open http://localhost:8000 in a modern desktop browser. This is a dependency-fre
 ## Studio and live workflow
 
 1. Import a WAV or MP3 (other formats depend on browser decoding support). The waveform and a rough tempo estimate appear. The demo starts with four example scenes.
-2. Click the ruler/waveform to move the playhead. Split at the playhead, drag the right edge of a scene, or change its start/end values. Suggest sections uses local energy change points; it does not understand musical structure such as verse/chorus. Rename scenes as needed.
+2. Click the ruler/waveform to move the playhead. Split at the playhead, drag the right edge of a scene, or change its start/end values. Suggest sections uses local energy change points; it does not understand musical structure such as verse/chorus. Select a section in the timeline to edit its letter label, assign a visual preset, or attach an image/video directly in the timeline editor. The preview jumps to the selected section. Choosing a preset preserves an attached media file as an inactive layer; choose Attached media to reactivate it.
 3. Choose one of twelve procedural visual styles (with rendered thumbnails), palette, motif, motion, variation and frequency-band mappings. Recurring motif names preserve the procedural particle pattern across scenes. Attach a local image or muted looping video layer.
 4. Play the reference track or enable the microphone for Live mode. Low/mid/high frequency bands control scale, motion, brightness and particle density. This is **frequency-band mapping, not instrument source separation**.
-5. Tune the LED matrix pitch and strength beneath the preview. Click Stage output, move the new window onto the stage display, and click Fullscreen. The output window shares scene and audio-feature data through BroadcastChannel; no audio is sent to speakers from the microphone. A dropped connection holds the last scene. The main preview can also be made fullscreen.
+5. Tune the large LED panel count and seam strength beneath the preview. Fine pixel texture remains subtle within each cabinet. Auto-suggested sections use letter labels (A, B, A′); repeated and varied labels are approximate RMS envelope similarity, not semantic musical theme recognition. Click Stage output, move the new window onto the stage display, and click Fullscreen. The output window shares scene and audio-feature data through BroadcastChannel; no audio is sent to speakers from the microphone. A dropped connection holds the last scene. The main preview can also be made fullscreen.
 6. Save project exports the score as JSON. Audio/media stay local unless you explicitly request AI generation; re-import the original audio and attach media after reopening the project. The project file contains settings and media filenames, not media bytes.
 
 ## GitHub Pages deployment
@@ -44,7 +44,50 @@ If using an existing repository, verify its contents and remote first. Do not ov
 
 - `server.mjs`: optional Node 20+ fal.ai proxy, queue submission, polling and video download.
 
-Next: self-hosted diffusion adapters, real instrument stems, online score following, learned motif memory and constrained visual improvisation.
+Next: native streaming A2V, real instrument stems, online score following, learned motif memory and constrained visual improvisation.
+
+## Private GPU live rendering (VPN + SSH)
+
+This mode uses pretrained DreamShaper 7 (SD 1.5) and LCM-LoRA; no training or custom model compression is required. Audio-reactive procedural frames, not raw microphone audio, condition the image-to-image neural renderer. The browser blends the latest GPU frame over the continuously running procedural output and applies the LED cabinet grid last. It drops old results when a scene changes and does not queue frames if the GPU is busy. The stage window receives the same generated frames. This is **audio-reactive image-to-image generation, not native causal A2V**, and FPS/temporal consistency depend on real hardware.
+
+### Quick start on a CUDA Linux server
+
+Confirm that personal project use is allowed, check a GPU assigned to you, disk capacity and CUDA. Use a separate Conda environment (the example clones an existing working CUDA environment named `flux`). Run these commands **on the research server** in the extracted project folder:
+
+```bash
+nvidia-smi
+conda create -n visualscore-live --clone flux
+conda activate visualscore-live
+python -m pip install -r requirements-live.txt
+python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+# Example: select GPU 0 ONLY if assigned to you; otherwise replace 0.
+CUDA_VISIBLE_DEVICES=0 python live_server.py --engine lcm
+```
+
+The default LCM engine uses a pretrained SD1.5 LoRA and a 4-step scheduler; it is the easier compatibility path with a recent PyTorch environment. The first frame will trigger weight downloads and model loading. To warm up before a show, start with `--preload` and enable Live AI briefly. The server prints a randomly generated **private GPU access token**. Copy it into the local studio only; do not add it to GitHub or chat. It binds only to 127.0.0.1:8790 and requires the token for GPU requests.
+
+On your **personal computer** (not inside the remote SSH shell), while VPN is connected, run:
+
+```bash
+ssh -N -L 127.0.0.1:8790:127.0.0.1:8790 YOUR_EXISTING_SSH_HOST
+```
+
+Replace YOUR_EXISTING_SSH_HOST with the host or user@host in your regular SSH command; keep the tunnel running. Open http://127.0.0.1:8790/ in your local browser. Load an audio file or use the demo, enter the GPU token, enable **Live AI**, and adjust **AI mix**. The status displays measured completed-frame rate and browser request latency once a frame arrives. The GPU connection is not available from the public Pages site; use this private studio URL. If your institution disallows forwarding, ask the server administrator rather than opening the port.
+
+### Optional original StreamDiffusion pipeline
+
+For the actual upstream streaming denoising implementation, use a separate environment because upstream StreamDiffusion pins old Diffusers versions; do not mix this with the environment above:
+
+```bash
+conda create -n visualscore-stream --clone flux
+conda activate visualscore-stream
+python -m pip install -r requirements-stream.txt
+CUDA_VISIBLE_DEVICES=0 python live_server.py --engine streamdiffusion
+```
+
+Replace the GPU index with your assigned device. This engine loads the same pretrained LCM-LoRA, the stock upstream StreamDiffusion implementation and TinyVAE, with two denoising positions; no user training or TensorRT compilation. Its legacy Python dependency stack may need adjustments for your CUDA/Torch installation. If it fails, use the LCM backend first. Both engines run at 512×288, with asynchronous one-at-a-time frame requests and continuous procedural fallback. The two engines are explicit; the interface does not label LCM as StreamDiffusion. Initial generation may take a while while weights load. Keep stage playback local and rehearse in advance. No GPU benchmark has yet been measured on your specific server.
+
+The live GPU server uses the public official [LCM-LoRA inference approach](https://huggingface.co/docs/diffusers/using-diffusers/inference_with_lcm_lora) and optional [StreamDiffusion](https://github.com/cumulo-autumn/StreamDiffusion). Model weights retain their own licenses. Do not expose the server to the public network. API routes are `GET /api/live/health` and `POST /api/live/frame` (authenticated JSON frame and prompt → JPEG). The existing Node fal.ai pre-generator remains a separate optional service.
 
 ## AI video generation
 
@@ -72,6 +115,8 @@ The default mode uses procedural rendering; AI video generation is optional and 
 
 ```bash
 npm test
+# With FastAPI, Pillow and httpx installed:
+python -m unittest test_live_server.py
 ```
 
 ## License

@@ -1,0 +1,12 @@
+# Separate legacy StreamDiffusion environment (upstream still pins diffusers 0.24).
+# Do NOT install into the flux or requirements-live environment.
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+pillow>=10,<13
+diffusers==0.24.0
+huggingface-hub>=0.19.4,<0.26
+transformers==4.36.2
+accelerate==0.25.0
+peft==0.7.1
+safetensors>=0.4,<1
+streamdiffusion @ git+https://github.com/cumulo-autumn/StreamDiffusion.git@main
