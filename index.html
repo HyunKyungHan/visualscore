@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#131414">
 <title>VisualScore — Live visuals studio</title>
-<link rel="stylesheet" href="./style.css?v=040">
+<link rel="stylesheet" href="./style.css?v=050">
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="./"><span class="logo"><i></i><i></i><i></i><i></i></span><span>Visual<span class="brand-light">Score</span></span><span class="version">0.4</span></a>
+  <a class="brand" href="./"><span class="logo"><i></i><i></i><i></i><i></i></span><span>Visual<span class="brand-light">Score</span></span><span class="version">0.5</span></a>
   <div class="project-title"><span class="project-dot"></span><input id="projectName" aria-label="Project name" value="Afterimage" maxlength="60"></div>
-  <div class="top-actions"><button id="save" class="button secondary" title="Export project JSON">↓ &nbsp; Save project</button><button id="open" class="button secondary">Open project</button><button id="stage" class="button primary"><span>↗</span> Stage output</button></div>
+  <div class="top-actions"><button id="save" class="button secondary" title="Save this score, audio and media on this device">↓ &nbsp; Save project</button><button id="open" class="button secondary">Saved projects</button><button id="stage" class="button primary"><span>↗</span> Stage output</button></div>
 </header>
 <main class="workspace">
   <div class="worktop">
@@ -75,7 +75,7 @@
     </aside>
   </div>
   <section class="timeline panel">
-    <div class="panel-head timeline-head"><div><span>Visual Score</span><span class="tiny"> &nbsp; TIMELINE</span></div><div class="timeline-actions"><button id="autoScenes" class="button secondary">◈ Suggest sections</button><button id="split" class="button secondary">✂ Split at playhead</button><span class="divider-small"></span><button id="zoomOut" class="icon-button" aria-label="Zoom out">−</button><span id="zoomLabel" class="tiny">100%</span><button id="zoomIn" class="icon-button" aria-label="Zoom in">＋</button></div></div>
+    <div class="panel-head timeline-head"><div><span>Visual Score</span><span class="tiny"> &nbsp; TIMELINE</span></div><div class="timeline-actions"><button id="autoScenes" class="button secondary">◈ Suggest sections</button><button id="split" class="button secondary">✂ Split at playhead</button><button id="saveScore" class="button secondary">Save score</button><span class="divider-small"></span><button id="zoomOut" class="icon-button" aria-label="Zoom out">−</button><span id="zoomLabel" class="tiny">100%</span><button id="zoomIn" class="icon-button" aria-label="Zoom in">＋</button></div></div>
     <div class="timeline-edit"><span class="timeline-edit-caption">SELECTED SECTION</span><label>Label <input id="timelineSectionName" maxlength="40" aria-label="Selected section label"></label><label>Background <select id="timelineBackground" aria-label="Selected section background"></select></label><button id="timelineUpload" class="button secondary">＋ Image / video</button><button id="timelineRemoveMedia" class="button secondary" title="Remove attached media">Remove media</button><span id="timelineAssetHint" class="timeline-asset-hint"></span></div>
     <div class="timeline-body">
       <div class="track-labels"><div class="ruler-label">TIME</div><div class="wave-label"><span>♫</span> Audio</div><div class="scene-label"><span>◆</span> Sections</div><div class="pattern-label"><span>◎</span> Reactivity</div><div class="pattern-label"><span>✦</span> Motif</div></div>
@@ -91,10 +91,16 @@
     <div class="timeline-foot"><span><span class="dot online"></span> <span id="timelineStatus">Demo loaded</span></span><span id="sceneCount">4 scenes</span><span class="spacer"></span><span>SPACE Play / pause</span><span>← → Jump scenes</span></div>
   </section>
 </main>
+<dialog id="projectLibrary" aria-labelledby="libraryTitle" class="project-library">
+ <div class="library-dialog-head"><div><h2 id="libraryTitle">Saved projects</h2><p>Scores, audio and media kept on this device.</p></div><button id="closeLibrary" class="icon-button" aria-label="Close saved projects">×</button></div>
+ <div id="savedProjectList" class="saved-project-list" aria-live="polite"></div>
+ <div class="library-dialog-actions"><button id="saveCopy" class="button secondary">Save a copy</button><button id="exportProject" class="button secondary">Export project file</button><button id="importProject" class="button primary">Import file</button></div>
+ <p id="libraryNotice" class="library-dialog-note" role="status" hidden></p><p class="library-dialog-note">Export a .visualscore file to move a project to another computer or GPU studio. Existing JSON scores can also be imported.</p>
+</dialog>
 <div id="toast" role="status" class="toast" hidden></div>
 <input type="file" id="audioInput" accept="audio/*,.wav,.mp3,.m4a,.flac" hidden>
-<input type="file" id="projectInput" accept=".json,application/json" hidden>
+<input type="file" id="projectInput" accept=".visualscore,.json,application/json,application/octet-stream" hidden>
 <input type="file" id="assetInput" accept="image/*,video/*" hidden>
-<script type="module" src="./app.js?v=040"></script>
+<script type="module" src="./app.js?v=050"></script>
 </body>
 </html>

@@ -48,6 +48,6 @@ class LiveServerTest(unittest.TestCase):
         self.assertEqual(self.client.get("/.env").status_code,404)
         self.assertEqual(self.client.get("/live_server.py").status_code,404)
         self.assertEqual(self.client.get("/").status_code,200)
-        self.assertEqual(self.client.get("/live.js?v=040").status_code,200)
+        self.assertEqual(self.client.get("/src/live.js?v=040").status_code,200)
 
 if __name__=="__main__": unittest.main()

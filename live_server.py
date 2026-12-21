@@ -30,7 +30,7 @@ WIDTH, HEIGHT = 512, 288
 BASE_MODEL = "Lykon/dreamshaper-7"
 LCM_LORA = "latent-consistency/lcm-lora-sdv1-5"
 STATIC = {"index.html", "stage.html", "app.js", "audio.js", "core.js",
-          "generation.js", "visuals.js", "live.js", "style.css"}
+          "generation.js", "visuals.js", "live.js", "projects.js", "style.css"}
 Image.MAX_IMAGE_PIXELS = 2_000_000
 
 

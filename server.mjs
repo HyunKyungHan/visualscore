@@ -43,7 +43,7 @@ export function createServer({key=process.env.FAL_KEY||'',token=process.env.BACK
  let busy=false;
  const secureEqual=(a,b)=>{const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y);};
  const json=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
- const files=new Set(['index.html','stage.html','style.css','app.js','audio.js','core.js','visuals.js','generation.js','live.js']);
+ const files=new Set(['index.html','stage.html','style.css','app.js','audio.js','core.js','visuals.js','generation.js','live.js','projects.js']);
  const types={html:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8'};
  return http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');

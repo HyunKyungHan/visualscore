@@ -1,4 +1,4 @@
-import {clamp,DEFAULT_DISPLAY,panelGridDimensions} from './core.js?v=040';
+import {clamp,DEFAULT_DISPLAY,panelGridDimensions} from './core.js?v=050';
 const tau=Math.PI*2;
 const hex=(h,a=1)=>{const n=parseInt(h.slice(1),16);return 'rgba('+[(n>>16)&255,(n>>8)&255,n&255,clamp(a,0,1)].join(',')+')';};
 const hash=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,0)>>>0;

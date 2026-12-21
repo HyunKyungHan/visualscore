@@ -1,4 +1,4 @@
-import {clamp} from './core.js?v=040';
+import {clamp} from './core.js?v=050';
 export class AudioEngine{
  constructor(){this.ctx=null;this.analyser=null;this.buffer=null;this.source=null;this.media=null;this.micStream=null;this.startedAt=0;this.offset=0;this.playing=false;this.freq=null;this.time=null;this.peaks=[];this.lastLow=0;this.lastBeat=0;this.tempo=null;this.mode='file';}
  async init(){if(!this.ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error('Web Audio is not supported.');this.ctx=new AC();this.analyser=this.ctx.createAnalyser();this.analyser.fftSize=2048;this.analyser.smoothingTimeConstant=.72;this.freq=new Uint8Array(this.analyser.frequencyBinCount);this.time=new Float32Array(this.analyser.fftSize);}await this.ctx.resume();}

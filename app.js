@@ -1,11 +1,13 @@
-import {demoProject,sceneAt,splitScene,mergeScene,setSceneRange,resizeBoundary,fitScenes,clamp,formatTime,sanitizeProject,serializeProject,suggestSections,labelSections,panelGridDimensions,newScene,TARGETS,STYLE_PRESETS,STYLES} from './core.js?v=040';
-import {AudioEngine} from './audio.js?v=040';
-import {VisualRenderer} from './visuals.js?v=040';
-import {HttpVideoGenerator,encodeAudioClip} from './generation.js?v=040';
-import {LiveGPU,compositeFrame} from './live.js?v=040';
+import {demoProject,sceneAt,splitScene,mergeScene,setSceneRange,resizeBoundary,fitScenes,clamp,formatTime,sanitizeProject,serializeProject,suggestSections,labelSections,panelGridDimensions,newScene,TARGETS,STYLE_PRESETS,STYLES} from './core.js?v=050';
+import {AudioEngine} from './audio.js?v=050';
+import {VisualRenderer} from './visuals.js?v=050';
+import {HttpVideoGenerator,encodeAudioClip} from './generation.js?v=050';
+import {LiveGPU,compositeFrame} from './live.js?v=050';
+import {captureProject,restoreProject,saveRecord,readRecord,listRecords,removeRecord,exportBundle,importBundle} from './projects.js?v=050';
 const $=id=>document.getElementById(id),audio=new AudioEngine(),renderer=new VisualRenderer($('preview'));
 let project=demoProject(),selected=project.scenes[0].id,mode='studio',position=0,hasAudio=false,zoom=1,stageWindow=null,drag=null,toastTimer=null,lastTick=performance.now(),frames=0,fpsTime=lastTick,stageChannel=null,previewEpoch=performance.now();
 let liveAnchor=0,liveRunning=false,aiBusy=false;
+let audioFile=null,projectId=null,savedSignature=JSON.stringify(project),savedAudio=null,projectBusy=false,audioLoading=false;
 const gpu=new LiveGPU({
  status:text=>{$('liveGpuStatus').textContent=text;if(text.startsWith('GPU error'))$('liveGpuToggle').checked=false;},
  onFrame:message=>{if(stageChannel&&stageWindow&&!stageWindow.closed)stageChannel.postMessage(message);}
@@ -33,7 +35,7 @@ function aiState(message,ready=false){$('aiStatus').textContent=message;$('aiSta
 function generator(){return new HttpVideoGenerator($('aiUrl').value,$('aiToken').value);}
 $('aiTest').onclick=async()=>{try{aiState('Connecting…');const health=await generator().health();aiState(health.ready?'Ready':'Key required',health.ready);$('aiHint').textContent=health.ready?'Backend ready. Generate a selected scene.':'Set FAL_KEY on the proxy and restart.';}catch(e){aiState('Not connected');$('aiHint').textContent=e.message;}};
 $('aiGenerate').onclick=async()=>{
- if(aiBusy)return;
+ if(aiBusy||projectBusy||audioLoading)return;
  aiBusy=true;$('aiGenerate').disabled=true;
  if(audio.mode==='mic'){toast('Switch to Studio and choose recorded audio.');aiBusy=false;$('aiGenerate').disabled=false;return;}
  const scene=selectedScene(),owner=project;
@@ -50,7 +52,7 @@ $('aiGenerate').onclick=async()=>{
   if(project!==owner||!owner.scenes.some(s=>s.id===scene.id))throw Error('Generation finished, but the original scene was removed. No media was attached.');
   const target=owner.scenes.find(s=>s.id===scene.id);const old=target.asset?.url;if(old&&!owner.scenes.some(s=>s.id!==target.id&&s.asset?.url===old))URL.revokeObjectURL(old);
   target.useMedia=true;target.asset={name:target.name.replace(/[^a-z0-9_-]/gi,'-')+'-ai.mp4',type:'video',url:URL.createObjectURL(result.blob),generated:true};
-  await selectScene(target.id,true);setStatus('AI video attached');$('aiHint').textContent='Generated video attached. Download it before closing the page.';toast('AI video generated and attached.');
+  await selectScene(target.id,true);setStatus('AI video attached');$('aiHint').textContent='Generated video attached. Save the project or download the clip.';toast('AI video generated and attached.');
  }catch(e){$('aiHint').textContent=e.message;toast(e.message); }
  finally{aiBusy=false;$('aiGenerate').disabled=false;$('aiGenerate').textContent='✦ Generate scene video';renderInspector();}
 };
@@ -58,7 +60,7 @@ $('downloadAsset').onclick=()=>{const asset=selectedScene().asset;if(!asset?.gen
 const dummyPeaks=Array.from({length:2000},(_,i)=>(.10+.25*Math.abs(Math.sin(i*.26))*Math.abs(Math.sin(i*.037)))*[.55,.8,1.2,.55][Math.min(3,Math.floor(i/500))]);
 const selectedScene=()=>project.scenes.find(s=>s.id===selected)||project.scenes[0];
 const current=()=>mode==='live'&&audio.mode==='mic'?selectedScene():sceneAt(project.scenes,position);
-function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3400);}
+function toast(message){if($('projectLibrary').open){$('libraryNotice').textContent=message;$('libraryNotice').hidden=false;} $('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3400);}
 function setStatus(s){$('timelineStatus').textContent=s;}
 function sceneLabel(s){return s.name||'Scene';}
 function refresh(){
@@ -149,7 +151,7 @@ async function toggleMic(){
 function patchScene(k,v,redraw=true){const s=selectedScene();s[k]=v;if(redraw){renderList();renderTimeline();}setStatus('Scene edited');}
 function split(){if(mode==='live'){toast('Switch to Studio to edit the score.');return;}const result=splitScene(project.scenes,position);if(!result){toast('Move the playhead inside a scene first.');return;}project.scenes=result.scenes;selected=result.selected;refresh();setStatus('Scene split');}
 function jump(step){const i=project.scenes.indexOf(mode==='live'&&audio.mode==='mic'?selectedScene():current());const s=project.scenes[clamp(i+step,0,project.scenes.length-1)];selectScene(s.id,true);}
-$('upload').onclick=()=>$('audioInput').click();$('audioInput').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const duration=await audio.loadFile(file);project.scenes=fitScenes(project.scenes,duration);project.audioName=file.name;project.demo=false;project.duration=duration;hasAudio=true;position=0;mode='studio';liveRunning=false;refresh();setStatus('Audio imported');toast('Audio loaded. Edit your scenes or suggest sections.');}catch(err){toast('Could not decode audio: '+err.message);}e.target.value='';};
+$('upload').onclick=()=>$('audioInput').click();$('audioInput').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(!readyToStore()){e.target.value='';return;}try{audioLoading=true;const duration=await audio.loadFile(file);audioFile=file;project.scenes=fitScenes(project.scenes,duration);project.audioName=file.name;project.demo=false;project.duration=duration;hasAudio=true;position=0;mode='studio';liveRunning=false;refresh();setStatus('Audio imported');toast('Audio loaded. Edit your scenes or suggest sections.');}catch(err){toast('Could not decode audio: '+err.message);}finally{audioLoading=false;}e.target.value='';};
 $('mic').onclick=toggleMic;$('play').onclick=togglePlay;$('previous').onclick=()=>jump(-1);$('next').onclick=()=>jump(1);$('restart').onclick=()=>seek(0);$('studioMode').onclick=()=>switchMode('studio');$('liveMode').onclick=()=>switchMode('live');
 $('projectName').oninput=e=>{project.name=e.target.value;setStatus('Project renamed');};$('split').onclick=split;$('addScene').onclick=split;
 $('autoScenes').onclick=()=>{if(project.scenes.some(s=>s.asset)) {toast('Remove media layers before suggesting new sections.');return;}if(!confirm('Replace the current scene layout with suggested sections?'))return;const peaks=audio.peaks.length?audio.peaks:dummyPeaks,boundaries=suggestSections(peaks,project.duration),names=labelSections(peaks,boundaries);project.scenes=boundaries.slice(0,-1).map((t,i)=>({...newScene(t,boundaries[i+1],names[i]),style:STYLES[(names[i].charCodeAt(0)-65)%STYLES.length],motif:names[i].replace(/′$/,''),primary:STYLE_PRESETS[STYLES[(names[i].charCodeAt(0)-65)%STYLES.length]].primary,accent:STYLE_PRESETS[STYLES[(names[i].charCodeAt(0)-65)%STYLES.length]].accent}));selected=project.scenes[0].id;refresh();setStatus('Suggested sections (energy heuristic)');toast('Sections proposed from audio energy and envelope similarity. Adjust labels or boundaries manually.');};
@@ -165,13 +167,78 @@ function stopDrag(){if(drag){drag=null;document.body.style.cursor='';renderList(
 window.addEventListener('pointerup',stopDrag);window.addEventListener('pointercancel',stopDrag);
 $('zoomIn').onclick=()=>{zoom=clamp(zoom*1.25,1,5);renderTimeline();};$('zoomOut').onclick=()=>{zoom=clamp(zoom/1.25,1,5);renderTimeline();};
 $('addAsset').onclick=()=>$('assetInput').click();$('assetInput').onchange=e=>{const file=e.target.files[0];if(!file)return;if(!file.type.startsWith('image/')&&!file.type.startsWith('video/')){toast('Choose an image or video file.');return;}const old=selectedScene().asset?.url;if(old&&!project.scenes.some(s=>s.id!==selected&&s.asset?.url===old))URL.revokeObjectURL(old);selectedScene().useMedia=true;selectedScene().asset={name:file.name,type:file.type.startsWith('video/')?'video':'image',url:URL.createObjectURL(file)};renderInspector();renderTimeline();toast('Media background assigned.');e.target.value='';};
-function removeMedia(){const s=selectedScene(),url=s.asset?.url;if(s.asset?.generated&&!confirm('Remove the generated video from this section? Download it first if you want to keep it.'))return;s.asset=null;s.useMedia=false;if(url&&!project.scenes.some(s=>s.asset?.url===url))URL.revokeObjectURL(url);renderInspector();renderTimeline();}
+function removeMedia(){const s=selectedScene(),url=s.asset?.url;if(s.asset?.generated&&!confirm('Remove the generated video from this section? Save or export a copy first if you want to keep it.'))return;s.asset=null;s.useMedia=false;if(url&&!project.scenes.some(s=>s.asset?.url===url))URL.revokeObjectURL(url);renderInspector();renderTimeline();}
 $('clearAsset').onclick=removeMedia;
-$('save').onclick=()=>{const blob=new Blob([serializeProject(project)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(project.name||'visualscore').replace(/[^a-z0-9_-]/gi,'-')+'.visualscore.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);setStatus('Project exported');toast('Saved score JSON. Audio and media files are separate.');};
-$('open').onclick=()=>$('projectInput').click();$('projectInput').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const next=sanitizeProject(JSON.parse(await f.text()));audio.stop();audio.stopMic();for(const s of project.scenes)if(s.asset?.url)URL.revokeObjectURL(s.asset.url);audio.buffer=null;audio.peaks=[];audio.tempo=null;hasAudio=false;project=next;selected=project.scenes[0].id;position=0;mode='studio';liveRunning=false;refresh();setStatus('Project opened');toast(project.demo?'Project opened.':'Project opened. Re-import audio and attach media layers.');}catch(err){toast(err.message);}e.target.value='';};
+const signature=()=>JSON.stringify(project);
+function isDirty(){return signature()!==savedSignature||audioFile!==savedAudio;}
+function mayReplace(){return !isDirty()||confirm('There are unsaved project changes. Open another project without saving them?');}
+function readyToStore(){if(projectBusy||audioLoading||aiBusy){toast('Wait for the current audio, generation or project operation to finish.');return false;}return true;}
+function saveInfo(record){const missing=record.score.scenes.filter(s=>s.asset).length-record.media.length;return record.media.length+' media · '+(record.audio?'audio included':record.score.demo?'demo audio':'audio not included')+(missing?' · '+missing+' media to relink':'');}
+function saveOptions(id){return {id,audio:audioFile,selected,position,zoom,mix:Number($('liveGpuMix').value)};}
+async function saveCurrent(copy=false){
+ if(!readyToStore())return;
+ const owner=project,id=copy||!projectId?crypto.randomUUID():projectId,originalSignature=signature(),source=audioFile;
+ const snapshot={...project,name:project.name.trim()||'Untitled'};
+ if(copy){const name=prompt('Name for the saved copy',snapshot.name+' copy');if(name===null)return;snapshot.name=name.trim().slice(0,60)||'Untitled copy';}
+ projectBusy=true;$('save').disabled=true;$('saveScore').disabled=true;$('saveCopy').disabled=true;
+ try{
+  const record=await captureProject(snapshot,saveOptions(id));await saveRecord(record);
+  if(project===owner){projectId=id;if(signature()===originalSignature){project.name=snapshot.name;$('projectName').value=project.name;savedSignature=signature();savedAudio=source;}else{savedSignature=originalSignature;savedAudio=source;}}
+  setStatus('Saved locally · '+new Date(record.updated).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}));toast('Project saved · '+saveInfo(record));
+  if($('projectLibrary').open)await refreshLibrary();
+ }catch(e){toast('Save failed: '+e.message+'. Export a project file as backup.');setStatus('Save failed · use Export project file');}
+ finally{projectBusy=false;$('save').disabled=false;$('saveScore').disabled=false;$('saveCopy').disabled=false;}
+}
+async function replaceProject(record,storedId=null){
+ const next=restoreProject(record);
+ try{if(next.audio)await audio.loadFile(next.audio);else{audio.stop();audio.stopMic();audio.buffer=null;audio.peaks=[];audio.tempo=null;}}
+ catch(e){for(const s of next.score.scenes)if(s.asset?.url)URL.revokeObjectURL(s.asset.url);throw Error('Saved audio could not be decoded: '+e.message);}
+ for(const s of project.scenes)if(s.asset?.url)URL.revokeObjectURL(s.asset.url);
+ gpu.stop();$('liveGpuToggle').checked=false;project=next.score;audioFile=next.audio;hasAudio=!!next.audio;projectId=storedId;
+ selected=next.view.selected;position=next.view.position;zoom=next.view.zoom;mode='studio';liveRunning=false;
+ $('liveGpuMix').value=next.view.mix;$('liveGpuMix').oninput();if(hasAudio)await audio.seek(position);
+ savedSignature=storedId?signature():null;savedAudio=audioFile;
+ refresh();setStatus(storedId?'Saved project opened':'Imported project · save to keep it');
+ const missing=project.scenes.filter(s=>s.asset&&!s.asset.url).length;
+ toast('Project opened'+(!project.demo&&!hasAudio?' · relink audio':'')+(missing?' · '+missing+' media to relink':''));
+ if($('projectLibrary').open)$('projectLibrary').close();
+}
+async function refreshLibrary(){
+ const list=$('savedProjectList');list.replaceChildren();
+ const message=text=>{const p=document.createElement('p');p.className='saved-project-empty';p.textContent=text;list.append(p);};
+ try{
+  const records=await listRecords();
+  if(!records.length){message('No saved projects yet. Save your current score to reuse it here.');return;}
+  for(const r of records){
+   const row=document.createElement('div');row.className='saved-project-row';
+   const info=document.createElement('div');info.className='saved-project-info';const name=document.createElement('strong');name.textContent=r.name+(r.id===projectId?' · current':'');const details=document.createElement('small');
+   details.textContent=formatTime(r.duration).slice(0,-2)+' · '+r.sections+' sections · '+r.media+' media · '+new Date(r.updated).toLocaleString();info.append(name,details);
+   const open=document.createElement('button');open.className='button secondary';open.textContent='Open';open.setAttribute('aria-label','Open '+r.name);open.onclick=async()=>{
+    if(!readyToStore()||!mayReplace())return;projectBusy=true;
+    try{const record=await readRecord(r.id);if(!record)throw Error('Project no longer exists.');await replaceProject(record,r.id);}catch(e){toast(e.message);}finally{projectBusy=false;}
+   };
+   const remove=document.createElement('button');remove.className='icon-button';remove.textContent='×';remove.setAttribute('aria-label','Delete '+r.name);remove.onclick=async()=>{
+    if(!readyToStore()||!confirm('Delete the saved copy of “'+r.name+'” from this browser? Exported files are not affected.'))return;
+    projectBusy=true;try{await removeRecord(r.id);if(projectId===r.id){projectId=null;savedSignature=null;}await refreshLibrary();}catch(e){toast(e.message);}finally{projectBusy=false;}
+   };row.append(info,open,remove);list.append(row);
+  }
+ }catch(e){message('Local library unavailable: '+e.message+'. You can still export and import files.');}
+}
+$('save').onclick=()=>saveCurrent();$('saveScore').onclick=()=>saveCurrent();$('saveCopy').onclick=()=>saveCurrent(true);
+$('open').onclick=()=>{$('libraryNotice').hidden=true;$('projectLibrary').showModal();refreshLibrary();};
+$('closeLibrary').onclick=()=>$('projectLibrary').close();
+$('importProject').onclick=()=>{if(readyToStore())$('projectInput').click();};
+$('exportProject').onclick=async()=>{
+ if(!readyToStore())return;projectBusy=true;
+ try{
+  const record=await captureProject(project,saveOptions(crypto.randomUUID())),blob=exportBundle(record),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=(project.name.trim()||'visualscore').replace(/[\\/:*?"<>|]/g,'-')+'.visualscore';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);setStatus('Portable project exported');toast('Project exported · '+saveInfo(record));
+ }catch(e){toast('Export failed: '+e.message);}finally{projectBusy=false;}
+};
+$('projectInput').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!readyToStore()||!mayReplace())return;projectBusy=true;try{await replaceProject(await importBundle(f));}catch(err){toast(err.message);}finally{projectBusy=false;}};
 $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if($('previewContainer').requestFullscreen)await $('previewContainer').requestFullscreen();else toast('Fullscreen unavailable. Use Stage output.');}catch(e){toast(e.message);}};
-$('stage').onclick=()=>{if(stageWindow&&!stageWindow.closed){stageWindow.focus();return;}if(!('BroadcastChannel'in window)){toast('Stage window is unsupported; use Fullscreen.');return;}const token=crypto.randomUUID();stageChannel?.close();stageChannel=new BroadcastChannel('visualscore-'+token);stageWindow=window.open('./stage.html?v=040#'+token,'visualscore-stage','popup,width=1280,height=720');if(!stageWindow){stageChannel.close();stageChannel=null;toast('Allow pop-ups or use Fullscreen Preview.');}else toast('Stage output opened in a separate window.');};
-window.addEventListener('keydown',e=>{if(e.target.matches('input,textarea,select,button')||e.metaKey||e.ctrlKey)return;if(e.code==='Space'){e.preventDefault();togglePlay();}else if(e.key==='ArrowLeft'){e.preventDefault();jump(-1);}else if(e.key==='ArrowRight'){e.preventDefault();jump(1);}});
+$('stage').onclick=()=>{if(stageWindow&&!stageWindow.closed){stageWindow.focus();return;}if(!('BroadcastChannel'in window)){toast('Stage window is unsupported; use Fullscreen.');return;}const token=crypto.randomUUID();stageChannel?.close();stageChannel=new BroadcastChannel('visualscore-'+token);stageWindow=window.open('./stage.html?v=050#'+token,'visualscore-stage','popup,width=1280,height=720');if(!stageWindow){stageChannel.close();stageChannel=null;toast('Allow pop-ups or use Fullscreen Preview.');}else toast('Stage output opened in a separate window.');};
+window.addEventListener('keydown',e=>{if($('projectLibrary').open||e.target.matches('input,textarea,select,button')||e.metaKey||e.ctrlKey)return;if(e.code==='Space'){e.preventDefault();togglePlay();}else if(e.key==='ArrowLeft'){e.preventDefault();jump(-1);}else if(e.key==='ArrowRight'){e.preventDefault();jump(1);}});
 new ResizeObserver(()=>drawWave()).observe($('timelineScroll'));
 function tick(now){
  if(audio.mode==='mic'){if(liveRunning)position=clamp((now-liveAnchor)/1000,0,project.duration);}else if(hasAudio&&audio.playing)position=audio.position;else if(hasAudio&&audio.position>=project.duration-.01&&audio.offset>=project.duration-.01)position=project.duration;

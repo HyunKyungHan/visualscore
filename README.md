@@ -17,11 +17,19 @@ Open http://localhost:8000 in a modern desktop browser. This is a dependency-fre
 3. Choose one of twelve procedural visual styles (with rendered thumbnails), palette, motif, motion, variation and frequency-band mappings. Recurring motif names preserve the procedural particle pattern across scenes. Attach a local image or muted looping video layer.
 4. Play the reference track or enable the microphone for Live mode. Low/mid/high frequency bands control scale, motion, brightness and particle density. This is **frequency-band mapping, not instrument source separation**.
 5. Tune the large LED panel count and seam strength beneath the preview. Fine pixel texture remains subtle within each cabinet. Auto-suggested sections use letter labels (A, B, A′); repeated and varied labels are approximate RMS envelope similarity, not semantic musical theme recognition. Click Stage output, move the new window onto the stage display, and click Fullscreen. The output window shares scene and audio-feature data through BroadcastChannel; no audio is sent to speakers from the microphone. A dropped connection holds the last scene. The main preview can also be made fullscreen.
-6. Save project exports the score as JSON. Audio/media stay local unless you explicitly request AI generation; re-import the original audio and attach media after reopening the project. The project file contains settings and media filenames, not media bytes.
+6. Save project (or Save score in the timeline) saves the full project in the current browser, including reference audio, attached/generated image and video files, scene settings, LED configuration, and editing view. Open Saved projects to reuse it, save a copy, or export a portable file. See Project library below.
+
+## Project library and portable files
+
+- Click **Save project** in the header or **Save score** in the timeline. The first save creates a named local project; later saves update that project. Click **Saved projects** to open earlier scores, or **Save a copy** to make a new version.
+- The local library uses browser IndexedDB, including uploaded reference audio, attached image/video blobs, generated clips, inactive media layers, timing, labels, styles, color palettes, reactivity, LED settings, and editing position. Live microphones, access tokens, and GPU frames are not saved. The demo is recreated on playback.
+- **Export project file** downloads one portable `.visualscore` bundle with the settings and locally available audio/media. Import the same file in any VisualScore 0.5+ browser, including the private GPU studio at localhost. Old `.visualscore.json` files are supported but lack embedded audio/media and may require relinking. After importing, click Save project to add the imported copy to the local library.
+- Library data belongs to the browser profile and origin (GitHub Pages and localhost are separate). It is not uploaded or synced. Clearing browser/site storage, private browsing, browser storage eviction, and storage quota limits can remove or prevent local saves. Export and back up important performance projects. Large media files take time and disk space; failed saves report errors rather than silently omitting unreadable media.
+- Saving does not automatically archive live GPU output. To keep reusable footage, attach a clip or pre-generate it first.
 
 ## GitHub Pages deployment
 
-Create a new **public repository** (suggested name: `visualscore`). Push this directory as the repository root. Enable **Settings → Pages → Build and deployment → Deploy from a branch → main / (root)**. GitHub Pages serves the static editor when main is pushed.
+Create a new **public repository** (suggested name: `visualscore`). Push this directory as the repository root. Enable **Settings → Pages → Build and deployment → Source: GitHub Actions**. The included workflow uploads the static source and deploys the site when main is pushed (or when run manually).
 
 ```bash
 git init -b main
@@ -91,7 +99,7 @@ The live GPU server uses the public official [LCM-LoRA inference approach](https
 
 ## AI video generation
 
-The optional backend calls the real [LTX-2.3 audio-to-video endpoint](https://fal.ai/models/fal-ai/ltx-2.3/audio-to-video/api). It uses the first 2–8 seconds of the selected scene, its text prompt (or the selected preset's default), and a 16:9 ratio. It attaches the returned video as a muted looping background layer with live procedural overlays and audio-dependent scaling. Download the result separately before closing or reopening the score. This is **pre-generation, not real-time neural rendering**; live effects work without the backend.
+The optional backend calls the real [LTX-2.3 audio-to-video endpoint](https://fal.ai/models/fal-ai/ltx-2.3/audio-to-video/api). It uses the first 2–8 seconds of the selected scene, its text prompt (or the selected preset's default), and a 16:9 ratio. It attaches the returned video as a muted looping background layer with live procedural overlays and audio-dependent scaling. Save the project to retain the clip, or download the result separately. This is **pre-generation, not real-time neural rendering**; live effects work without the backend.
 
 1. Install Node.js 20+ and obtain a [fal.ai API key](https://fal.ai/dashboard/keys). The inference is billed by fal.ai; no local NVIDIA GPU is necessary for this cloud provider.
 2. In a terminal in the repository folder, enter your key without storing it in the source:
@@ -116,7 +124,7 @@ The default mode uses procedural rendering; AI video generation is optional and 
 ```bash
 npm test
 # With FastAPI, Pillow and httpx installed:
-python -m unittest test_live_server.py
+python -m unittest discover -s tests -p test_live_server.py
 ```
 
 ## License
