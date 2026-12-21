@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#131414">
 <title>VisualScore — Live visuals studio</title>
-<link rel="stylesheet" href="./style.css?v=050">
+<link rel="stylesheet" href="./style.css?v=060">
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="./"><span class="logo"><i></i><i></i><i></i><i></i></span><span>Visual<span class="brand-light">Score</span></span><span class="version">0.5</span></a>
+  <a class="brand" href="./"><span class="logo"><i></i><i></i><i></i><i></i></span><span>Visual<span class="brand-light">Score</span></span><span class="version">0.6</span></a>
   <div class="project-title"><span class="project-dot"></span><input id="projectName" aria-label="Project name" value="Afterimage" maxlength="60"></div>
   <div class="top-actions"><button id="save" class="button secondary" title="Save this score, audio and media on this device">↓ &nbsp; Save project</button><button id="open" class="button secondary">Saved projects</button><button id="stage" class="button primary"><span>↗</span> Stage output</button></div>
 </header>
@@ -23,6 +23,18 @@
         <button id="upload" class="button dashed">＋ Import audio</button>
         <button id="mic" class="button secondary full"><span class="dot red"></span> Enable live input</button>
         <p class="hint" id="sourceHint">Audio stays local unless you generate AI video.</p>
+        <div class="stem-source">
+          <button id="separateStems" class="button secondary full">Separate instruments · AI</button>
+          <button id="cancelStems" class="button secondary full" hidden>Cancel separation</button>
+          <button id="importStems" class="button secondary full">Import separated stems</button>
+          <progress id="stemProgress" max="1" value="0" hidden></progress>
+          <p id="stemStatus" class="hint" aria-live="polite">HTDemucs · 6-stem analysis</p>
+          <details class="stem-live"><summary>Live mixer setup</summary>
+            <label class="stem-check"><input id="multiChannel" type="checkbox"> 4-channel audio interface</label>
+            <p class="hint">Ch 1 drums · 2 bass · 3 guitar · 4 vocals. Route each instrument separately.</p>
+            <label class="stem-check"><input id="referenceStems" type="checkbox"> Use recorded stems as live reference</label>
+          </details>
+        </div>
       </div>
       <div class="panel-head subsection"><span>Scenes</span><button id="addScene" class="icon-button" title="Split scene at playhead" aria-label="Add scene">＋</button></div>
       <div id="sceneList" class="scene-list"></div>
@@ -36,7 +48,7 @@
         <div class="preview-bottom"><span class="tiny">16:9 OUTPUT</span><span class="tiny" id="engineTag">PROCEDURAL ENGINE</span></div>
       </div>
       <div class="display-bar"><label class="led-toggle"><input type="checkbox" id="ledToggle" checked><span>LED matrix</span></label><label class="display-slider">Panels <input id="ledPitch" type="range" min="3" max="12" step="1" value="6" title="Number of LED panels across"><output id="ledPitchValue">6×3</output></label><label class="display-slider">Grid <input id="ledStrength" type="range" min="0" max="0.85" step="0.05" value="0.7"><output id="ledStrengthValue">70%</output></label></div>
-      <div class="live-gpu-bar"><label class="led-toggle"><input type="checkbox" id="liveGpuToggle"><span>Live AI</span></label><input id="liveGpuToken" type="password" autocomplete="off" placeholder="GPU token" aria-label="Private GPU access token"><span id="liveGpuStatus" role="status" class="live-gpu-status">Off · procedural</span><label class="display-slider" title="Blend neural output with the procedural frame">AI mix <input id="liveGpuMix" type="range" min="0" max="100" step="5" value="85"><output id="liveGpuMixValue">85%</output></label></div>
+      <div class="live-gpu-bar"><label class="led-toggle"><input type="checkbox" id="liveGpuToggle"><span>Live AI</span></label><input id="liveGpuToken" type="password" autocomplete="off" placeholder="GPU token" aria-label="Private GPU access token"><span id="liveGpuStatus" role="status" class="live-gpu-status">Off · procedural</span><label class="display-slider" title="Smoothed neural keyframes blended with continuously audio-reactive motion">AI mix <input id="liveGpuMix" type="range" min="0" max="100" step="5" value="65"><output id="liveGpuMixValue">65%</output></label></div>
       <div class="transport">
         <div class="transport-buttons"><button id="previous" class="icon-button" title="Previous scene" aria-label="Previous scene">|◀</button><button id="play" class="play-button" title="Play / pause" aria-label="Play">▶</button><button id="next" class="icon-button" title="Next scene" aria-label="Next scene">▶|</button><button id="restart" class="icon-button" title="Restart" aria-label="Restart">↶</button></div>
         <div class="time-readout"><strong id="currentTime">00:00.0</strong><span>/</span><span id="duration">00:32.0</span></div>
@@ -50,7 +62,7 @@
         <input id="sceneName" class="scene-title-input" aria-label="Scene name" maxlength="40">
         <div class="range-fields"><label>Start (s)<input id="start" type="number" min="0" step="0.1"></label><label>End (s)<input id="end" type="number" min="0" step="0.1"></label></div>
         <div class="line"></div>
-        <div class="style-heading"><label class="field-caption" for="styleGrid">VISUAL STYLE</label><span class="style-count">12 presets</span></div>
+        <div class="style-heading"><label class="field-caption" for="styleGrid">VISUAL STYLE</label><span class="style-count">20 presets</span></div>
         <div id="styleGrid" class="style-grid"></div>
         <div class="color-row"><label for="primaryColor">Primary</label><input type="color" id="primaryColor"><label for="accentColor">Accent</label><input type="color" id="accentColor"></div>
         <label class="field-caption" for="motif">VISUAL MOTIF</label>
@@ -67,9 +79,13 @@
         <label class="slider-field">Motion <output id="motionValue"></output><input id="motion" type="range" min="0" max="2" step="0.05"></label>
         <label class="slider-field">Audio influence <output id="reactValue"></output><input id="reactivity" type="range" min="0" max="2" step="0.05"></label>
         <label class="slider-field">Variation <output id="variationValue"></output><input id="variation" type="range" min="0" max="1" step="0.05"></label>
-        <div class="section-label sublabel">BAND MAPPING</div>
+        <div class="section-label sublabel">INSTRUMENT LAYERS</div>
+        <p id="stemSource" class="hint">Analyze a song or connect 4 mixer channels.</p>
+        <div id="stemRows"></div>
+        <div class="hint">Per-section strength and visual target. Zero disables that instrument's modulation.</div>
+        <div class="section-label sublabel">FALLBACK · BAND MAPPING</div>
         <div id="mappingRows"></div>
-        <div class="hint">Frequency bands, not isolated instruments.</div>
+        <div class="hint">Used only when instrument layers are unavailable; frequency bands are not isolated instruments.</div>
         <button id="deleteScene" class="button danger full">Merge scene with neighbor</button>
       </div>
     </aside>
@@ -98,9 +114,10 @@
  <p id="libraryNotice" class="library-dialog-note" role="status" hidden></p><p class="library-dialog-note">Export a .visualscore file to move a project to another computer or GPU studio. Existing JSON scores can also be imported.</p>
 </dialog>
 <div id="toast" role="status" class="toast" hidden></div>
+<input type="file" id="stemInput" accept="audio/*,.wav,.mp3,.m4a,.flac" multiple hidden>
 <input type="file" id="audioInput" accept="audio/*,.wav,.mp3,.m4a,.flac" hidden>
 <input type="file" id="projectInput" accept=".visualscore,.json,application/json,application/octet-stream" hidden>
 <input type="file" id="assetInput" accept="image/*,video/*" hidden>
-<script type="module" src="./app.js?v=050"></script>
+<script type="module" src="./app.js?v=060"></script>
 </body>
 </html>

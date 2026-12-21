@@ -1,6 +1,7 @@
-import {clamp} from './core.js?v=050';
+import {STEMS,levelFromRms} from './stems.js?v=060';
+import {clamp} from './core.js?v=060';
 export class AudioEngine{
- constructor(){this.ctx=null;this.analyser=null;this.buffer=null;this.source=null;this.media=null;this.micStream=null;this.startedAt=0;this.offset=0;this.playing=false;this.freq=null;this.time=null;this.peaks=[];this.lastLow=0;this.lastBeat=0;this.tempo=null;this.mode='file';}
+ constructor(){this.ctx=null;this.analyser=null;this.buffer=null;this.source=null;this.media=null;this.micStream=null;this.startedAt=0;this.offset=0;this.playing=false;this.freq=null;this.time=null;this.peaks=[];this.lastLow=0;this.lastBeat=0;this.tempo=null;this.mode='file';this.channels=null;this.splitter=null;}
  async init(){if(!this.ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error('Web Audio is not supported.');this.ctx=new AC();this.analyser=this.ctx.createAnalyser();this.analyser.fftSize=2048;this.analyser.smoothingTimeConstant=.72;this.freq=new Uint8Array(this.analyser.frequencyBinCount);this.time=new Float32Array(this.analyser.fftSize);}await this.ctx.resume();}
  makeDemo(duration=32){
   const sr=this.ctx.sampleRate,buffer=this.ctx.createBuffer(1,Math.round(sr*duration),sr),out=buffer.getChannelData(0),tau=2*Math.PI;
@@ -28,16 +29,22 @@ export class AudioEngine{
  pause(){const p=this.position;if(this.source){this.source.onended=null;try{this.source.stop();}catch{}this.source.disconnect();this.source=null;}this.playing=false;this.offset=p;}
  stop(){this.pause();this.offset=0;}
  async seek(t){const was=this.playing;this.pause();this.offset=clamp(t,0,this.buffer?.duration||t);if(was)await this.play();}
- async startMic(){
+ async startMic({multichannel=false}={}){
   if(!navigator.mediaDevices?.getUserMedia)throw Error('Microphone access requires HTTPS or localhost.');
-  await this.init();const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});this.pause();this.stopMic();this.analyser.disconnect();this.micStream=stream;this.media=this.ctx.createMediaStreamSource(stream);this.media.connect(this.analyser);this.mode='mic';
+  await this.init();const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,...(multichannel?{channelCount:{ideal:4}}:{})},video:false});this.pause();this.stopMic();this.analyser.disconnect();this.micStream=stream;this.media=this.ctx.createMediaStreamSource(stream);this.media.connect(this.analyser);this.mode='mic';
+  const count=stream.getAudioTracks()[0]?.getSettings()?.channelCount||0;
+  if(multichannel&&count>=4){this.splitter=this.ctx.createChannelSplitter(count);this.media.connect(this.splitter);this.channels={};
+   STEMS.forEach((k,i)=>{const a=this.ctx.createAnalyser();a.fftSize=1024;this.splitter.connect(a,i);this.channels[k]={analyser:a,data:new Float32Array(a.fftSize)};});}
+  return {count,separated:!!this.channels};
  }
- stopMic(){if(this.media){this.media.disconnect();this.media=null;}if(this.micStream){this.micStream.getTracks().forEach(t=>t.stop());this.micStream=null;}this.mode='file';}
+ stopMic(){if(this.splitter){this.splitter.disconnect();this.splitter=null;}if(this.channels){for(const c of Object.values(this.channels))c.analyser.disconnect();this.channels=null;}if(this.media){this.media.disconnect();this.media=null;}if(this.micStream){this.micStream.getTracks().forEach(t=>t.stop());this.micStream=null;}this.mode='file';}
  features(){
   if(!this.analyser||(!this.playing&&this.mode!=='mic'))return {low:0,mid:0,high:0,rms:0,beat:0};
   this.analyser.getByteFrequencyData(this.freq);this.analyser.getFloatTimeDomainData(this.time);
   const bin=this.ctx.sampleRate/this.analyser.fftSize,avg=(a,b)=>{let sum=0,n=0;for(let i=Math.max(1,Math.floor(a/bin));i<Math.min(this.freq.length,Math.ceil(b/bin));i++){sum+=this.freq[i]/255;n++;}return n?sum/n:0;};
   const low=avg(35,250),mid=avg(250,2200),high=avg(2200,11000),rms=Math.sqrt(this.time.reduce((s,x)=>s+x*x,0)/this.time.length);
-  const now=performance.now();let beat=0;if(low-this.lastLow>.075&&now-this.lastBeat>170){beat=1;this.lastBeat=now;}this.lastLow=low;return{low,mid,high,rms,beat};
+  const now=performance.now();let beat=0;if(low-this.lastLow>.075&&now-this.lastBeat>170){beat=1;this.lastBeat=now;}this.lastLow=low;
+  let stems=null;if(this.channels){stems={};for(const k of STEMS){const c=this.channels[k];c.analyser.getFloatTimeDomainData(c.data);stems[k]=levelFromRms(Math.sqrt(c.data.reduce((a,v)=>a+v*v,0)/c.data.length));}}
+  return{low,mid,high,rms,beat,stems};
  }
 }

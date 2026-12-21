@@ -1,5 +1,5 @@
 // Local project library and portable bundles. No network requests except reading local Blob URLs.
-import {sanitizeProject,serializeProject,clamp} from './core.js?v=050';
+import {sanitizeProject,serializeProject,clamp} from './core.js?v=060';
 const DB='visualscore-projects',STORE='projects',MAGIC='VSCORE1\n',MAX_MANIFEST=4*1024*1024;
 const bad=()=>Error('Invalid VisualScore project file.');
 export async function captureProject(project,{id=crypto.randomUUID(),audio=null,selected=null,position=0,zoom=1,mix=85}={},readBlob=async url=>{

@@ -39,3 +39,10 @@ test('save does not silently omit unreadable local media',async()=>{
  const p=demoProject();p.scenes[0].asset={name:'broken.png',type:'image',url:'blob:missing'};
  await assert.rejects(captureProject(p,{},async()=>{throw Error('Media unavailable');}),/Media unavailable/);
 });
+
+test('instrument envelopes and gains survive a portable project bundle',async()=>{
+ const p=demoProject();p.stemAnalysis={method:'demucs-6s',rate:20,duration:p.duration,layers:Object.fromEntries(['drums','bass','guitar','vocals'].map((k,i)=>[k,Array(p.duration*20).fill(i*30)]))};
+ p.scenes[0].stemMix.guitar={gain:.2,target:'Brightness'};
+ const r=await captureProject(p);const copy=await importBundle(exportBundle(r));
+ assert.deepEqual(copy.score.stemAnalysis,p.stemAnalysis);assert.deepEqual(copy.score.scenes[0].stemMix.guitar,{gain:.2,target:'Brightness'});
+});

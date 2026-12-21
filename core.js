@@ -1,3 +1,4 @@
+import {stemDefaults,sanitizeStemMix,sanitizeStemAnalysis} from './stems.js?v=060';
 // Pure score operations shared by the editor and tests.
 export const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 export const uid=()=>globalThis.crypto?.randomUUID?.()??Math.random().toString(36).slice(2);
@@ -13,6 +14,14 @@ export const STYLE_PRESETS={
  prism:{label:'Prism',primary:'#c1448b',accent:'#ffdf8b',prompt:'Refracted golden light through faceted violet crystal'},
  kaleido:{label:'Kaleidoscope',primary:'#186bba',accent:'#fa97e8',prompt:'Symmetrical fractal cyan and pink mandala, fine geometric filaments'},
  waves:{label:'Tides',primary:'#146eaa',accent:'#ecfff6',prompt:'Ocean waves made of fine white and electric blue light'},
+ thermal:{label:'Thermal liquid',primary:'#143cff',accent:'#ff386c',prompt:'Full-screen abstract thermal infrared liquid, organic flowing blue cyan green yellow and red heatmap, smooth fluid forms, subtle fine scan lines, no text'},
+ fog:{label:'Fog light',primary:'#344c92',accent:'#c7dbf9',prompt:'Soft atmospheric colored fog, drifting haze and broad diffuse pools of blue and pale light, slow volumetric light shafts, dark cinematic stage'},
+ noir:{label:'Noir grain',primary:'#26282e',accent:'#d9d5c8',prompt:'Black and white 16mm film grain, drifting chiaroscuro shadows, dim analog concert footage texture, austere high contrast, empty abstract scene'},
+ ink:{label:'Ink wash',primary:'#292e38',accent:'#d1c5af',prompt:'Organic black ink spreading through off-white paper and smoke, grainy monochrome fluid art, restrained post-rock concert backdrop'},
+ dusk:{label:'Velvet dusk',primary:'#37253e',accent:'#d08878',prompt:'Soft defocused lens bokeh, dusky rose and deep violet light leaks, dreamy shoegaze band stage, subtle film texture'},
+ feedback:{label:'Tape feedback',primary:'#30383a',accent:'#c99554',prompt:'Analog video feedback, distressed monochrome CRT texture and warm amber highlights, subtly warped scanlines, experimental rock stage'},
+ embers:{label:'Embers',primary:'#5a231e',accent:'#e9ad72',prompt:'Sparse burnt-orange embers slowly floating in dark smoky air, gritty warm cinema, dramatic alternative rock stage'},
+ rain:{label:'Rain window',primary:'#243f54',accent:'#9eb5be',prompt:'Rain streaks on dark fogged glass, desaturated slate blue, cinematic reflections and slow movement, melancholic indie rock stage'},
  eclipse:{label:'Eclipse',primary:'#a84b20',accent:'#ffe1b4',prompt:'Dark solar eclipse with a luminous amber corona'}
 };
 export const STYLES=Object.keys(STYLE_PRESETS);
@@ -20,15 +29,15 @@ export const DEFAULT_DISPLAY={led:true,pitch:8,panelColumns:6,strength:.7};
 export function panelGridDimensions(columns=DEFAULT_DISPLAY.panelColumns){const cols=clamp(Math.round(columns)||DEFAULT_DISPLAY.panelColumns,3,12);return {cols,rows:Math.max(2,Math.round(cols*9/16))};}
 export function sanitizeDisplay(raw){return {led:typeof raw?.led==='boolean'?raw.led:DEFAULT_DISPLAY.led,pitch:Number.isFinite(raw?.pitch)?clamp(Math.round(raw.pitch),3,20):DEFAULT_DISPLAY.pitch,panelColumns:panelGridDimensions(raw?.panelColumns).cols,strength:Number.isFinite(raw?.strength)?clamp(raw.strength,0,.85):DEFAULT_DISPLAY.strength};}
 export const TARGETS=['None','Motion','Brightness','Particles','Scale'];
-export const newScene=(start,end,name='Scene')=>({id:uid(),name,start,end,style:'nebula',primary:STYLE_PRESETS.nebula.primary,accent:STYLE_PRESETS.nebula.accent,motif:'',prompt:'',motion:.8,reactivity:1.1,variation:.4,mapping:{low:'Scale',mid:'Motion',high:'Particles'},asset:null,useMedia:true});
+export const newScene=(start,end,name='Scene')=>({id:uid(),name,start,end,style:'nebula',primary:STYLE_PRESETS.nebula.primary,accent:STYLE_PRESETS.nebula.accent,motif:'',prompt:'',motion:.8,reactivity:1.1,variation:.4,mapping:{low:'Scale',mid:'Motion',high:'Particles'},stemMix:stemDefaults(),asset:null,useMedia:true});
 export function demoProject(){
- const specs=[['A',0,8,'aurora','#136996','#92ffe1','First light','Luminous turquoise aurora drifting across a midnight sky',.55,.65,.2],['B',8,16,'liquid','#173fc8','#9cecff','First light','Iridescent waves of liquid blue metal and cyan light',.75,.9,.3],['C',16,24,'orbit','#e15c28','#ffd8a1','Solar bloom','Radiant rings of warm light expanding into space',1.3,1.45,.65],['A′',24,32,'terrain','#157d8c','#79fbd6','First light','A serene emerald landscape of glowing lines',.5,.6,.2]];
- return {version:1,name:'Afterimage',duration:32,audioName:'Demo sequence',demo:true,display:sanitizeDisplay(),scenes:specs.map(([name,start,end,style,primary,accent,motif,prompt,motion,reactivity,variation])=>({...newScene(start,end,name),style,primary,accent,motif,prompt,motion,reactivity,variation}))};
+ const specs=[['A',0,8,'noir','#26282e','#d9d5c8','First light','Black and white film grain and slow drifting chiaroscuro shadows',.55,.65,.2],['B',8,16,'ink','#292e38','#d1c5af','First light','Organic black ink drifting through warm off-white smoke',.75,.9,.3],['C',16,24,'embers','#5a231e','#e9ad72','Solar bloom','Burnt orange sparks drifting through dark smoky air',1.3,1.45,.65],['A′',24,32,'dusk','#37253e','#d08878','First light','Dreamy dusky rose light leaks and defocused violet bokeh',.5,.6,.2]];
+ return {version:1,name:'Afterimage',duration:32,audioName:'Demo sequence',demo:true,stemAnalysis:null,display:sanitizeDisplay(),scenes:specs.map(([name,start,end,style,primary,accent,motif,prompt,motion,reactivity,variation])=>({...newScene(start,end,name),style,primary,accent,motif,prompt,motion,reactivity,variation}))};
 }
 export function sceneAt(scenes,t){return scenes.find(s=>t>=s.start&&t<s.end)??scenes.at(-1);}
 export function splitScene(scenes,t){
  const i=scenes.findIndex(s=>t>s.start+.15&&t<s.end-.15);if(i<0)return null;
- const a=scenes[i],b={...a,id:uid(),name:/^[A-Z]+′?$/.test(a.name)?a.name.replace(/′$/,'')+'′':a.name+' 2',start:t,mapping:{...a.mapping}};
+ const a=scenes[i],b={...a,id:uid(),name:/^[A-Z]+′?$/.test(a.name)?a.name.replace(/′$/,'')+'′':a.name+' 2',start:t,mapping:{...a.mapping},stemMix:sanitizeStemMix(a.stemMix)};
  return {scenes:[...scenes.slice(0,i),{...a,end:t},b,...scenes.slice(i+1)],selected:b.id};
 }
 export function resizeBoundary(scenes,i,t){
@@ -60,11 +69,12 @@ export function sanitizeProject(raw){
   for(const k of ['primary','accent'])if(/^#[0-9a-f]{6}$/i.test(item[k]))s[k]=item[k];
   for(const [k,max] of [['motion',2],['reactivity',2],['variation',1]])if(Number.isFinite(item[k]))s[k]=clamp(item[k],0,max);
   for(const k of ['low','mid','high'])if(TARGETS.includes(item.mapping?.[k]))s.mapping[k]=item.mapping[k];
+  s.stemMix=sanitizeStemMix(item.stemMix,TARGETS);
   if(item.asset?.name)s.asset={name:String(item.asset.name).slice(0,180),type:item.asset.type==='video'?'video':'image',url:null};
   prev=item.end;return s;
  });
  if(Math.abs(prev-duration)>.015)throw Error('Score does not cover the full duration.');
- return {version:1,name:String(raw.name||'Untitled').slice(0,60),duration,display:sanitizeDisplay(raw.display),demo:raw.demo===true,audioName:String(raw.audioName||'No audio').slice(0,180),scenes};
+ return {version:1,name:String(raw.name||'Untitled').slice(0,60),duration,stemAnalysis:sanitizeStemAnalysis(raw.stemAnalysis,duration),display:sanitizeDisplay(raw.display),demo:raw.demo===true,audioName:String(raw.audioName||'No audio').slice(0,180),scenes};
 }
 export function serializeProject(p){return JSON.stringify({...p,scenes:p.scenes.map(s=>({...s,asset:s.asset?{name:s.asset.name,type:s.asset.type}:null}))},null,2);}
 export function suggestSections(peaks,duration,max=5){

@@ -23,3 +23,19 @@
 .saved-project-list{padding:8px 16px;min-height:100px;max-height:45vh;overflow:auto}.saved-project-empty{padding:22px 6px;color:#a8b1bf;font-size:13px}
 .saved-project-row{display:flex;align-items:center;gap:10px;padding:12px 4px;border-bottom:1px solid #343942}.saved-project-row:last-child{border-bottom:none}.saved-project-info{flex:1;min-width:0;display:grid;gap:6px}.saved-project-info strong{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.saved-project-info small{color:#a8b1bf;font-size:11px}.saved-project-row .button{flex:none}.saved-project-row .icon-button{flex:none}.library-dialog-actions{display:flex;gap:8px;flex-wrap:wrap;padding:14px 20px 7px;border-top:1px solid var(--line)}.library-dialog-note{padding:0 20px 18px}
 @media(max-width:560px){.library-dialog-head{padding:15px}.library-dialog-actions,.library-dialog-note{padding-left:15px;padding-right:15px}.saved-project-row{gap:5px}.saved-project-row .button{padding:5px 8px}}
+
+/* Instrument controls: separate analysis from per-scene visual mapping. */
+.stem-source{border-top:1px solid var(--line);padding-top:8px;display:grid;gap:4px}
+.stem-source .button{margin:0;font-size:11px;min-height:28px;padding:5px 6px;white-space:normal}
+.stem-source .hint{margin:3px 0;line-height:1.35;font-size:10px}
+.stem-source progress{width:100%;height:6px;accent-color:var(--lime)}
+.stem-live{font-size:10px;color:var(--muted)}.stem-live summary{cursor:pointer;padding:4px 0}
+.stem-check{display:flex;gap:5px;align-items:center;font-size:10px;margin:5px 0}.stem-check input{accent-color:var(--lime)}
+.stem-row{display:grid;grid-template-columns:60px minmax(0,1fr) 82px;gap:5px 7px;margin:9px 0;align-items:center;font-size:11px}
+.stem-row .stem-label{font-weight:600;color:var(--stem-color)}.stem-row output{text-align:right;color:#d4dbe2;font:10px ui-monospace,monospace}
+.stem-row .stem-meter{grid-column:2/-1;height:4px;background:#0f1217;border-radius:3px;overflow:hidden}
+.stem-meter i{display:block;height:100%;width:0;background:var(--stem-color);transition:width .08s linear}
+.stem-row input{width:100%;margin:0;accent-color:var(--stem-color)}.stem-row select{font-size:10px;padding:4px 3px;width:100%;min-width:0}
+.stem-row label{grid-column:1}.stem-row .stem-slider{grid-column:2;display:flex;align-items:center;gap:4px}
+.stem-row .stem-slider output{min-width:30px}
+@media(max-width:560px){.stem-source{grid-column:1/-1}}

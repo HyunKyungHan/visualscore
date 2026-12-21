@@ -14,7 +14,7 @@ Open http://localhost:8000 in a modern desktop browser. This is a dependency-fre
 
 1. Import a WAV or MP3 (other formats depend on browser decoding support). The waveform and a rough tempo estimate appear. The demo starts with four example scenes.
 2. Click the ruler/waveform to move the playhead. Split at the playhead, drag the right edge of a scene, or change its start/end values. Suggest sections uses local energy change points; it does not understand musical structure such as verse/chorus. Select a section in the timeline to edit its letter label, assign a visual preset, or attach an image/video directly in the timeline editor. The preview jumps to the selected section. Choosing a preset preserves an attached media file as an inactive layer; choose Attached media to reactivate it.
-3. Choose one of twelve procedural visual styles (with rendered thumbnails), palette, motif, motion, variation and frequency-band mappings. Recurring motif names preserve the procedural particle pattern across scenes. Attach a local image or muted looping video layer.
+3. Choose one of twenty procedural visual styles (with rendered thumbnails), palette, motif, motion, variation and frequency-band mappings. Recurring motif names preserve the procedural particle pattern across scenes. Attach a local image or muted looping video layer.
 4. Play the reference track or enable the microphone for Live mode. Low/mid/high frequency bands control scale, motion, brightness and particle density. This is **frequency-band mapping, not instrument source separation**.
 5. Tune the large LED panel count and seam strength beneath the preview. Fine pixel texture remains subtle within each cabinet. Auto-suggested sections use letter labels (A, B, A′); repeated and varied labels are approximate RMS envelope similarity, not semantic musical theme recognition. Click Stage output, move the new window onto the stage display, and click Fullscreen. The output window shares scene and audio-feature data through BroadcastChannel; no audio is sent to speakers from the microphone. A dropped connection holds the last scene. The main preview can also be made fullscreen.
 6. Save project (or Save score in the timeline) saves the full project in the current browser, including reference audio, attached/generated image and video files, scene settings, LED configuration, and editing view. Open Saved projects to reuse it, save a copy, or export a portable file. See Project library below.
@@ -29,7 +29,7 @@ Open http://localhost:8000 in a modern desktop browser. This is a dependency-fre
 
 ## GitHub Pages deployment
 
-Create a new **public repository** (suggested name: `visualscore`). Push this directory as the repository root. Enable **Settings → Pages → Build and deployment → Source: GitHub Actions**. The included workflow uploads the static source and deploys the site when main is pushed (or when run manually).
+Create a new **public repository** (suggested name: `visualscore`). Push this directory as the repository root. Enable GitHub Pages for the main branch (root) or use a suitable Pages workflow.
 
 ```bash
 git init -b main
@@ -45,7 +45,7 @@ If using an existing repository, verify its contents and remote first. Do not ov
 
 - `core.js`: score schema, timelines, serialization and deterministic scene edits.
 - `audio.js`: Web Audio analysis, playback, synthetic demo and microphone capture.
-- `visuals.js`: twelve procedural Canvas 2D animation styles and adjustable LED grid, motif seed and audio feature mapping.
+- `visuals.js`: twenty procedural Canvas 2D animation styles and adjustable LED grid, motif seed and audio feature mapping.
 - `app.js`: studio interface and stage window synchronization.
 - `generation.js`: A2V browser adapter and bounded WAV encoder.
 - `stage.html`: presentation-only output.
@@ -124,9 +124,25 @@ The default mode uses procedural rendering; AI video generation is optional and 
 ```bash
 npm test
 # With FastAPI, Pillow and httpx installed:
-python -m unittest discover -s tests -p test_live_server.py
+python -m unittest discover -p test_live_server.py
 ```
 
 ## License
 
 MIT for this source code; any future model weights and attached media retain their own licenses.
+
+The Thermal liquid and Fog light presets adapt the noise field, thermal ramp, and soft light pools of [stage-backdrop](https://github.com/HyunKyungHan/stage-backdrop) (MIT), with a Canvas 2D fallback and audio feature mapping. Section changes blend the outgoing frame into the next section, with an adaptive bridge while waiting for an AI keyframe.
+
+## Band-focused presets and instrument layers (v0.6)
+Choose Noir grain, Ink wash, Velvet dusk, Tape feedback, Embers or Rain window for more restrained guitar-band aesthetics. The default rehearsal and suggested sections use the new band palette. Presets also update the optional AI prompt.
+
+- **Separate instruments · AI** performs local pre-analysis with six-source HTDemucs (`htdemucs_6s`), using a fixed-shape fp16-weight [ONNX export](https://huggingface.co/StemSplitio/htdemucs-6s-onnx) and ONNX Runtime Web. It downloads ~136 MB for the first run, executes in a separate browser worker, and extracts four 20 Hz RMS control envelopes for drums, bass, guitar, vocals. Other and piano are not independently controlled. The reference mix is not uploaded. No real-time mixed-microphone separation is claimed. A desktop browser and substantial free memory are recommended; analysis may take minutes. Browser WASM inference is experimental: memory limits can abort model loading or execution. If it fails, use the native Demucs path below.
+- **Import separated stems** accepts four aligned audio files named drums, bass, guitar and vocals (e.g. Demucs output), all matching the imported song duration. The saved project contains the derived control envelopes, not individual separated audio files.
+  Native alternative (run in a separate Python environment, with CUDA if available):
+  ```sh
+  python -m pip install demucs
+  python -m demucs.separate -n htdemucs_6s -o separated song.wav
+  ```
+  Select `drums.wav`, `bass.wav`, `guitar.wav`, and `vocals.wav` from the generated song folder with **Import separated stems**. Demucs also produces other and piano, which are not used by this mixer.
+- **Instrument layers**: adjust gain (0–2×) and target independently in each section. In recorded playback, the envelopes follow the playhead. In live mode, select **4-channel audio interface** before connecting: audio interface channels 1–4 must carry drums, bass, guitar, vocals respectively. Unsupported/stereo capture falls back to the ordinary frequency-band analyzer. Optionally use already analyzed recorded envelopes as a **reference**, clearly marked as such.
+- **AWS demo on GitHub Pages**: on the official project URL, enter the existing private demo token and enable Live AI. The client sends only the rendered image and prompt to the configured AWS Lambda URL, not the microphone recording or reference audio. The token is held in memory and is never stored in project files. The AWS backend allows this Pages origin only, with token authorization and the original demo deadline. When demo compute is stopped, use local rendering or your own locally hosted GPU service.
